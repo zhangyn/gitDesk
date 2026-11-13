@@ -80,8 +80,11 @@ pub fn write_text_file(req: WriteRequest) -> Result<u64, String> {
 
 /* ------------------------------------------------- 外部打开 */
 
-/// 在资源管理器中显示文件/目录。
-/// 文件用 `/select,` 定位并选中；目录直接打开。explorer 自己异步启动，不等待退出。
+/// 在资源管理器中显示文件/目录：文件夹直接打开；文件打开父目录并**选中**该文件。
+///
+/// 不用 `explorer /select` —— 它对带空格路径的解析是出了名地不可靠
+/// （单参数截断、双参数视版本而定，都会表现为"打开的是桌面"）。
+/// 正解是 shell API `SHOpenFolderAndSelectItems`：直接吃路径字符串，零解析歧义。
 #[tauri::command]
 pub fn reveal_in_explorer(path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
@@ -90,15 +93,73 @@ pub fn reveal_in_explorer(path: String) -> Result<(), String> {
     }
     #[cfg(windows)]
     {
-        let mut cmd = Command::new("explorer.exe");
-        if p.is_file() {
-            // explorer 的 /select 有个经典坑："/select,D:\a b\c.txt" 拼成单个参数时，
-            // 空格会被截断（表现为打开的是桌面）。正确做法是把 /select, 和路径
-            // 作为两个独立 argv 传递，Windows 传参层会自动补引号。
-            cmd.arg("/select,").arg(&path);
-        } else {
-            cmd.arg(&path);
+        use std::os::windows::ffi::OsStrExt;
+
+        #[link(name = "shell32")]
+        extern "system" {
+            fn ILCreateFromPathW(path: *const u16) -> *const u16;
+            fn SHOpenFolderAndSelectItems(
+                pidl_folder: *const u16,
+                cidl: u32,
+                apidl: *const *const u16,
+                flags: u32,
+            ) -> i32;
+            fn ILFree(pidl: *const u16);
         }
+        #[link(name = "ole32")]
+        extern "system" {
+            fn CoInitializeEx(pv: *mut core::ffi::c_void, coinit: u32) -> i32;
+            fn CoUninitialize();
+        }
+
+        fn to_wide(s: &str) -> Vec<u16> {
+            std::ffi::OsString::from(s)
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect()
+        }
+
+        if p.is_file() {
+            // shell API 需要 COM；Tauri 主线程通常已初始化，但命令可能在任意线程，
+            // 显式 STA 初始化一次（已初始化时返回 S_FALSE/FALSE，无害）
+            unsafe {
+                CoInitializeEx(std::ptr::null_mut(), 0x2); // COINIT_APARTMENTTHREADED
+            }
+            let item_w = to_wide(&path);
+            let pidl_item = unsafe { ILCreateFromPathW(item_w.as_ptr()) };
+            if pidl_item.is_null() {
+                unsafe { CoUninitialize() };
+                return Err(format!("无法定位文件：{}", path));
+            }
+            // 父目录 PIDL
+            let parent = p
+                .parent()
+                .map(|d| d.to_string_lossy().to_string())
+                .unwrap_or_else(|| "C:\\".to_string());
+            let parent_w = to_wide(&parent);
+            let pidl_folder = unsafe { ILCreateFromPathW(parent_w.as_ptr()) };
+            if pidl_folder.is_null() {
+                unsafe {
+                    ILFree(pidl_item);
+                    CoUninitialize();
+                }
+                return Err(format!("无法定位目录：{}", parent));
+            }
+            let hr = unsafe { SHOpenFolderAndSelectItems(pidl_folder, 1, &pidl_item, 0) };
+            unsafe {
+                ILFree(pidl_folder);
+                ILFree(pidl_item);
+                CoUninitialize();
+            }
+            if hr != 0 {
+                return Err(format!("打开资源管理器失败（hr={hr:#x}）"));
+            }
+            return Ok(());
+        }
+
+        // 目录：仍然用 explorer 打开（这个形式没有 /select 的解析坑）
+        let mut cmd = Command::new("explorer.exe");
+        cmd.arg(&path);
         cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
