@@ -112,11 +112,9 @@ function ChangeRow({ entry, order }: { entry: StatusEntry; order: string[] }) {
               disabled={disabled}
               onClick={() => {
                 if (!repo) return;
-                const abs = absPath(repo.path, entry.path);
-                console.log('[reveal] 点击 path =', abs);
-                void invoke('reveal_in_explorer', { path: abs }).catch((e) => {
-                  console.error('[reveal] 失败', e);
-                });
+                void invoke('reveal_in_explorer', {
+                  path: absPath(repo.path, entry.path),
+                }).catch((e) => console.error('[reveal] 失败', e));
               }}
             >
               📂

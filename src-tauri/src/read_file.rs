@@ -239,24 +239,18 @@ mod shell_host {
 /// 见 shell_host 模块说明），零解析歧义。
 #[tauri::command]
 pub fn reveal_in_explorer(path: String) -> Result<(), String> {
-    // Windows shell API（ILCreateFromPathW）只认反斜杠；前端传的是 URL 风格
-    // 正斜杠（git 路径习惯），不转直接喂会解析失败（PIDL=null），表现为无反应
+    // Windows shell API（ILCreateFromPathW）只认反斜杠；前端按 git 路径习惯
+    // 传的是正斜杠，不转直接喂会解析失败（PIDL=null），表现为无反应
     let path = path.replace('/', "\\");
-    eprintln!("[reveal] 收到请求 path={path:?} exists={}", PathBuf::from(&path).exists());
     let p = PathBuf::from(&path);
     if !p.exists() {
-        eprintln!("[reveal] 早退：路径不存在");
         return Err(format!("路径不存在：{}", path));
     }
     #[cfg(windows)]
     {
         if p.is_file() {
-            eprintln!("[reveal] 文件 → STA 宿主");
-            let r = shell_host::open_and_select(&p);
-            eprintln!("[reveal] 宿主返回 {:?}", r.as_ref().err());
-            return r;
+            return shell_host::open_and_select(&p);
         }
-        eprintln!("[reveal] 目录 → explorer 打开");
         let mut cmd = Command::new("explorer.exe");
         cmd.arg(&path);
         cmd.stdin(Stdio::null())
