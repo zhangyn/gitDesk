@@ -14,6 +14,7 @@ import { ToastHost } from './features/ToastHost';
 import { QuickSwitch } from './features/QuickSwitch';
 import { SettingsDialog } from './features/SettingsDialog';
 import { ErrorBoundary } from './ui/ErrorBoundary';
+import { useDelayedBusy } from './ui/useDelayedBusy';
 import { flipTheme } from './ui/theme';
 import { SettingsDialog } from './features/SettingsDialog';
 
@@ -35,6 +36,8 @@ export default function App() {
   const error = useStore((s) => s.error);
   const clearError = useStore((s) => s.clearError);
   const busy = useStore((s) => s.busy);
+  // 防闪：短于 150ms 的 busy（比如操作尾部的「刷新…」）不显示胶囊
+  const busyShown = useDelayedBusy(busy, 150);
   const bottomPanel = useStore((s) => s.bottomPanel);
   const setBottomPanel = useStore((s) => s.setBottomPanel);
   const refresh = useStore((s) => s.refresh);
@@ -368,7 +371,7 @@ export default function App() {
           </div>
         )}
 
-        {busy && <div className="busy-pill">{busy}</div>}
+        {busyShown && <div className="busy-pill">{busyShown}</div>}
         <ToastHost />
       </div>
     </ErrorBoundary>

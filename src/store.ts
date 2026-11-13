@@ -373,6 +373,8 @@ interface AppStore {
   setSettingsOpen: (open: boolean) => void;
   stagePicked: () => Promise<void>;
   unstagePicked: () => Promise<void>;
+  /** 丢弃勾选文件的工作区改动（未跟踪的删除，已跟踪的 restore；逐个执行） */
+  discardPicked: () => Promise<void>;
   /** 行内差异高亮开关 */
   wordDiff: boolean;
   toggleWordDiff: () => void;
@@ -1239,6 +1241,29 @@ export const useStore = create<AppStore>()((set, get) => {
       await mutate(`取消暂存 ${paths.length} 个文件`, false, () =>
         unstagePaths(getRepoPath(), paths),
       );
+    },
+
+    /** 丢弃勾选文件的工作区改动：未跟踪的删除、已跟踪的 restore（一次确认，批量执行） */
+    async discardPicked() {
+      const status = get().status;
+      const paths = get().pickedPaths.filter((p) => {
+        const e = status?.entries.find((x) => x.path === p);
+        return !!e && (e.kind === 'untracked' || e.worktree !== '.');
+      });
+      if (paths.length === 0) return;
+      const ok = await confirmBox({
+        title: `丢弃 ${paths.length} 个文件的改动？`,
+        body: `${paths.slice(0, 10).join('\n')}${paths.length > 10 ? `\n… 共 ${paths.length} 个` : ''}\n\n未跟踪的文件会被直接删除，已跟踪的改动从工作区移除（暂存区内容保留）。操作前会自动创建备份。`,
+        okText: '丢弃',
+        danger: true,
+      });
+      if (!ok) return;
+      await mutate(`丢弃 ${paths.length} 个文件`, true, async () => {
+        for (const p of paths) {
+          const e = get().status?.entries.find((x) => x.path === p);
+          await discardFileChanges(getRepoPath(), p, e?.kind === 'untracked');
+        }
+      });
     },
 
     toggleWordDiff() {

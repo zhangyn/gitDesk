@@ -219,6 +219,7 @@ export function ChangesPanel() {
   const openDiffModal = useStore((s) => s.openDiffModal);
   const stagePicked = useStore((s) => s.stagePicked);
   const unstagePicked = useStore((s) => s.unstagePicked);
+  const discardPicked = useStore((s) => s.discardPicked);
   const target = useStore((s) => s.target);
   const listRef = useRef<HTMLDivElement | null>(null);
 
@@ -356,12 +357,22 @@ export function ChangesPanel() {
         {isWorktree ? (
           <>
             {pickedCount > 0 && (
-              <span
-                className="picked-count"
-                title="已勾选的文件数（工具栏的暂存/取消暂存只作用于勾选项）"
-              >
-                已选 {pickedCount} 个
-              </span>
+              <>
+                <span
+                  className="picked-count"
+                  title="已勾选的文件数（暂存/取消暂存/丢弃操作只作用于勾选项）"
+                >
+                  已选 {pickedCount} 个
+                </span>
+                <button
+                  className="link danger-link"
+                  disabled={busy !== null}
+                  onClick={() => void discardPicked()}
+                  title="丢弃勾选文件的工作区改动（未跟踪的删除；一次确认，批量执行）"
+                >
+                  丢弃勾选
+                </button>
+              </>
             )}
             <span className="sort-group" title="文件排序：再点当前项可切换升/降序">
               {(

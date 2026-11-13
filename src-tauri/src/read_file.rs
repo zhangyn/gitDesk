@@ -92,7 +92,10 @@ pub fn reveal_in_explorer(path: String) -> Result<(), String> {
     {
         let mut cmd = Command::new("explorer.exe");
         if p.is_file() {
-            cmd.arg(format!("/select,{}", path));
+            // explorer 的 /select 有个经典坑："/select,D:\a b\c.txt" 拼成单个参数时，
+            // 空格会被截断（表现为打开的是桌面）。正确做法是把 /select, 和路径
+            // 作为两个独立 argv 传递，Windows 传参层会自动补引号。
+            cmd.arg("/select,").arg(&path);
         } else {
             cmd.arg(&path);
         }

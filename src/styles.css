@@ -3876,3 +3876,38 @@ body.is-resizing-x {
   color: var(--muted);
   line-height: 1.7;
 }
+
+/* ==================== v18：文件头部单行修正 ==================== */
+
+/* files-head（工作区列表头）内容有限，不折行——
+   折行会让「已选 N 个 / 图例 / 全部暂存 / 全部取消」掉到第二行。
+   窄时让图例先消失，其余用省略号收缩。 */
+.pane-head.files-head {
+  height: 34px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.files-head .chips-legend {
+  display: none;
+}
+
+@container (min-width: 560px) {
+  .files-head .chips-legend {
+    display: inline;
+  }
+}
+
+/* 文件页签行在窄时收缩（tabs 自身有横向滚动兜底） */
+.files-head .file-tabs {
+  flex: 0 1 auto;
+}
+
+.files-head .link {
+  flex: 0 0 auto;
+}
+
+/* 丢弃勾选（变更列表头部的危险链接） */
+.link.danger-link:hover:not(:disabled) {
+  color: var(--danger);
+}
