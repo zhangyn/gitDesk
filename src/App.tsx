@@ -12,6 +12,7 @@ import { ModalHost } from './ui/Modal';
 import { StatusBar } from './features/StatusBar';
 import { ToastHost } from './features/ToastHost';
 import { QuickSwitch } from './features/QuickSwitch';
+import { SettingsDialog } from './features/SettingsDialog';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { flipTheme } from './ui/theme';
 import { SettingsDialog } from './features/SettingsDialog';
@@ -56,6 +57,8 @@ export default function App() {
   const hasRemoteOp = useStore((s) => s.remotes.length > 0);
   const quickSwitchOpen = useStore((s) => s.quickSwitch);
   const setQuickSwitch = useStore((s) => s.setQuickSwitch);
+  const settingsOpen = useStore((s) => s.settingsOpen);
+  const setSettingsOpen = useStore((s) => s.setSettingsOpen);
 
   const [leftW, setLeftW] = useState(loadLeftWidth);
   const hostRef = useRef<HTMLElement | null>(null);
@@ -153,8 +156,11 @@ export default function App() {
           return;
         }
         selectAllFiles();
-      } else if (e.key === 'Escape' && bottomPanel !== 'none') {
-        setBottomPanel(bottomPanel);
+      } else if (e.key === 'Escape') {
+        if (quickSwitchOpen) setQuickSwitch(false);
+        else if (settingsOpen) setSettingsOpen(false);
+        else if (cloneOpen) setCloneOpen(false);
+        else if (bottomPanel !== 'none') setBottomPanel(bottomPanel);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -170,6 +176,9 @@ export default function App() {
     setQuickSwitch,
     selectAllFiles,
     setSettingsOpen,
+    settingsOpen,
+    cloneOpen,
+    setCloneOpen,
   ]);
 
   const startDragLeft = (e: React.MouseEvent) => {
@@ -348,6 +357,7 @@ export default function App() {
         <ModalHost />
         <SettingsDialog />
         <QuickSwitch />
+        <SettingsDialog />
 
         {error && (
           <div className="error-bar">

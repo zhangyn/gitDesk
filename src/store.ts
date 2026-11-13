@@ -405,7 +405,6 @@ interface AppStore {
   /** Ctrl+P 快速切换面板（分支/提交混合搜索） */
   quickSwitch: boolean;
   setQuickSwitch: (v: boolean) => void;
-
   target: DiffTarget | null;
   worktreePatches: FilePatch[];
   stagedPatches: FilePatch[];
@@ -822,6 +821,7 @@ export const useStore = create<AppStore>()((set, get) => {
     theme: loadTheme(),
     centerLayout: loadCenterLayout(),
     quickSwitch: false,
+    settingsOpen: false,
 
     setCenterLayout(l) {
       set({ centerLayout: l });

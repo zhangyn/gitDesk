@@ -387,7 +387,7 @@ export function Toolbar() {
         </MenuItem>
         <MenuSep />
         <MenuItem onClick={() => setSettingsOpen(true)} hint="Ctrl+,">
-          外观设置（字号 / 行间距）…
+          设置…
         </MenuItem>
       </Popover>
 
