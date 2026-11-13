@@ -80,11 +80,165 @@ pub fn write_text_file(req: WriteRequest) -> Result<u64, String> {
 
 /* ------------------------------------------------- 外部打开 */
 
+/// shell COM 调用的专用 STA 线程宿主。
+///
+/// 为什么不直接在 Tauri 命令线程上调用：Tauri 的命令在线程池上执行，
+/// 每次调用线程都可能不同；而 STA（COINIT_APARTMENTTHREADED）要求
+/// 「一个线程一套消息泵」。在任意线程上临时 init/uninit 会出现
+/// 第一次没反应、下一次行为怪异（实测打开到「我的文档」）。
+/// 标准做法：一个常驻 STA 线程跑消息泵，所有 shell 调用派发过去。
+#[cfg(windows)]
+mod shell_host {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::PathBuf;
+    use std::sync::mpsc::{channel, Sender};
+    use std::sync::OnceLock;
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ILCreateFromPathW(path: *const u16) -> *mut core::ffi::c_void;
+        fn SHOpenFolderAndSelectItems(
+            pidl_folder: *mut core::ffi::c_void,
+            cidl: u32,
+            apidl: *const *mut core::ffi::c_void,
+            flags: u32,
+        ) -> i32;
+        fn ILFree(pidl: *mut core::ffi::c_void);
+    }
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoInitializeEx(pv: *mut core::ffi::c_void, coinit: u32) -> i32;
+        fn CoUninitialize();
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn MsgWaitForMultipleObjectsEx(
+            ncount: u32,
+            phandles: *const core::ffi::c_void,
+            dwduration: u32,
+            dwwakeupmask: u32,
+            dwflags: u32,
+        ) -> u32;
+        fn PeekMessageW(
+            lpmsg: *mut Msg,
+            hwnd: *mut core::ffi::c_void,
+            min: u32,
+            max: u32,
+            remove: u32,
+        ) -> i32;
+        fn TranslateMessage(lpmsg: *const Msg) -> i32;
+        fn DispatchMessageW(lpmsg: *const Msg) -> isize;
+    }
+    #[repr(C)]
+    struct Msg {
+        hwnd: *mut core::ffi::c_void,
+        message: u32,
+        wparam: usize,
+        lparam: isize,
+        time: u32,
+        ptx: i32,
+        pty: i32,
+    }
+
+    type Job = Box<dyn FnOnce() + Send>;
+
+    /// 常驻 STA 线程的任务队列（首次使用时懒启动）
+    fn sender() -> &'static Sender<Job> {
+        static TX: OnceLock<Sender<Job>> = OnceLock::new();
+        TX.get_or_init(|| {
+            let (tx, rx) = channel::<Job>();
+            std::thread::Builder::new()
+                .name("shell-sta".into())
+                .spawn(move || unsafe {
+                    // STA + 消息泵：shell 的 SHOpenFolderAndSelectItems 内部
+                    // 依赖 COM 消息循环，没有泵就会出现"第一次没反应"
+                    CoInitializeEx(std::ptr::null_mut(), 0x2); // COINIT_APARTMENTTHREADED
+                    loop {
+                        // 等任务或消息：QS_ALLPOSTMESSAGE 覆盖 channel 与 COM 消息
+                        while let Ok(job) = rx.try_recv() {
+                            job();
+                        }
+                        MsgWaitForMultipleObjectsEx(0, std::ptr::null(), 250, 0x400, 0x4); // QS_ALLPOSTMESSAGE, MWMO_INPUTAVAILABLE
+                        // 泵走全部挂起的窗口消息（COM 内部要用）
+                        loop {
+                            let mut m = Msg {
+                                hwnd: std::ptr::null_mut(),
+                                message: 0,
+                                wparam: 0,
+                                lparam: 0,
+                                time: 0,
+                                ptx: 0,
+                                pty: 0,
+                            };
+                            if PeekMessageW(&mut m, std::ptr::null_mut(), 0, 0, 0) == 0 {
+                                break;
+                            }
+                            PeekMessageW(&mut m, std::ptr::null_mut(), 0, 0, 1);
+                            TranslateMessage(&m);
+                            DispatchMessageW(&m);
+                        }
+                    }
+                })
+                .expect("无法创建 shell STA 线程");
+            tx
+        })
+    }
+
+    /// 在 STA 线程上打开父目录并选中文件；返回人类可读的错误或 None
+    pub(crate) fn open_and_select(file: &PathBuf) -> Result<(), String> {
+        let (done_tx, done_rx) = channel::<Result<(), String>>();
+        let file = file.clone();
+        let job: Job = Box::new(move || {
+            let path = file.to_string_lossy().to_string();
+            unsafe {
+                let item_w: Vec<u16> = std::ffi::OsString::from(&path)
+                    .encode_wide()
+                    .chain(std::iter::once(0))
+                    .collect();
+                let pidl_item = ILCreateFromPathW(item_w.as_ptr());
+                if pidl_item.is_null() {
+                    let _ = done_tx.send(Err(format!("无法定位文件：{path}")));
+                    return;
+                }
+                let parent = file
+                    .parent()
+                    .map(|d| d.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "C:\\".to_string());
+                let parent_w: Vec<u16> = std::ffi::OsString::from(&parent)
+                    .encode_wide()
+                    .chain(std::iter::once(0))
+                    .collect();
+                let pidl_folder = ILCreateFromPathW(parent_w.as_ptr());
+                if pidl_folder.is_null() {
+                    ILFree(pidl_item);
+                    let _ = done_tx.send(Err(format!("无法定位目录：{parent}")));
+                    return;
+                }
+                let hr = SHOpenFolderAndSelectItems(pidl_folder, 1, &pidl_item, 0);
+                ILFree(pidl_folder);
+                ILFree(pidl_item);
+                if hr == 0 {
+                    let _ = done_tx.send(Ok(()));
+                } else {
+                    let _ = done_tx.send(Err(format!("打开资源管理器失败（hr={hr:#x}）")));
+                }
+            }
+        });
+        sender()
+            .send(job)
+            .map_err(|_| "shell 线程已退出".to_string())?;
+        // shell 调用通常 <200ms；超时兜底防挂死
+        done_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap_or_else(|_| Err("打开资源管理器超时".to_string()))
+    }
+}
+
 /// 在资源管理器中显示文件/目录：文件夹直接打开；文件打开父目录并**选中**该文件。
 ///
-/// 不用 `explorer /select` —— 它对带空格路径的解析是出了名地不可靠
-/// （单参数截断、双参数视版本而定，都会表现为"打开的是桌面"）。
-/// 正解是 shell API `SHOpenFolderAndSelectItems`：直接吃路径字符串，零解析歧义。
+/// 不用 `explorer /select` —— 它对带空格路径的解析是出了名地不可靠。
+/// 文件走 shell API `SHOpenFolderAndSelectItems`（专用 STA 线程上执行，
+/// 见 shell_host 模块说明），零解析歧义。
 #[tauri::command]
 pub fn reveal_in_explorer(path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
@@ -93,71 +247,10 @@ pub fn reveal_in_explorer(path: String) -> Result<(), String> {
     }
     #[cfg(windows)]
     {
-        use std::os::windows::ffi::OsStrExt;
-
-        #[link(name = "shell32")]
-        extern "system" {
-            fn ILCreateFromPathW(path: *const u16) -> *const u16;
-            fn SHOpenFolderAndSelectItems(
-                pidl_folder: *const u16,
-                cidl: u32,
-                apidl: *const *const u16,
-                flags: u32,
-            ) -> i32;
-            fn ILFree(pidl: *const u16);
-        }
-        #[link(name = "ole32")]
-        extern "system" {
-            fn CoInitializeEx(pv: *mut core::ffi::c_void, coinit: u32) -> i32;
-            fn CoUninitialize();
-        }
-
-        fn to_wide(s: &str) -> Vec<u16> {
-            std::ffi::OsString::from(s)
-                .encode_wide()
-                .chain(std::iter::once(0))
-                .collect()
-        }
-
         if p.is_file() {
-            // shell API 需要 COM；Tauri 主线程通常已初始化，但命令可能在任意线程，
-            // 显式 STA 初始化一次（已初始化时返回 S_FALSE/FALSE，无害）
-            unsafe {
-                CoInitializeEx(std::ptr::null_mut(), 0x2); // COINIT_APARTMENTTHREADED
-            }
-            let item_w = to_wide(&path);
-            let pidl_item = unsafe { ILCreateFromPathW(item_w.as_ptr()) };
-            if pidl_item.is_null() {
-                unsafe { CoUninitialize() };
-                return Err(format!("无法定位文件：{}", path));
-            }
-            // 父目录 PIDL
-            let parent = p
-                .parent()
-                .map(|d| d.to_string_lossy().to_string())
-                .unwrap_or_else(|| "C:\\".to_string());
-            let parent_w = to_wide(&parent);
-            let pidl_folder = unsafe { ILCreateFromPathW(parent_w.as_ptr()) };
-            if pidl_folder.is_null() {
-                unsafe {
-                    ILFree(pidl_item);
-                    CoUninitialize();
-                }
-                return Err(format!("无法定位目录：{}", parent));
-            }
-            let hr = unsafe { SHOpenFolderAndSelectItems(pidl_folder, 1, &pidl_item, 0) };
-            unsafe {
-                ILFree(pidl_folder);
-                ILFree(pidl_item);
-                CoUninitialize();
-            }
-            if hr != 0 {
-                return Err(format!("打开资源管理器失败（hr={hr:#x}）"));
-            }
-            return Ok(());
+            return shell_host::open_and_select(&p);
         }
-
-        // 目录：仍然用 explorer 打开（这个形式没有 /select 的解析坑）
+        // 目录：直接用 explorer 打开（无解析坑，不需要 COM）
         let mut cmd = Command::new("explorer.exe");
         cmd.arg(&path);
         cmd.stdin(Stdio::null())
