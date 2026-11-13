@@ -239,6 +239,9 @@ mod shell_host {
 /// 见 shell_host 模块说明），零解析歧义。
 #[tauri::command]
 pub fn reveal_in_explorer(path: String) -> Result<(), String> {
+    // Windows shell API（ILCreateFromPathW）只认反斜杠；前端传的是 URL 风格
+    // 正斜杠（git 路径习惯），不转直接喂会解析失败（PIDL=null），表现为无反应
+    let path = path.replace('/', "\\");
     eprintln!("[reveal] 收到请求 path={path:?} exists={}", PathBuf::from(&path).exists());
     let p = PathBuf::from(&path);
     if !p.exists() {

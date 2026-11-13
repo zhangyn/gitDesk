@@ -116,7 +116,6 @@ function ChangeRow({ entry, order }: { entry: StatusEntry; order: string[] }) {
                 console.log('[reveal] 点击 path =', abs);
                 void invoke('reveal_in_explorer', { path: abs }).catch((e) => {
                   console.error('[reveal] 失败', e);
-                  alert(`资源管理器打开失败：${e}`);
                 });
               }}
             >
