@@ -130,3 +130,27 @@ export async function cherryPick(repoPath: string, sha: string) {
 export async function revertCommit(repoPath: string, sha: string) {
   return runGit(['revert', '--no-edit', sha], { cwd: repoPath, timeoutMs: 300_000 });
 }
+
+/** 重命名分支（git branch -m）。tracked 分支与 upstream 指向不同时 git 会拒绝，错误原样展示 */
+export async function renameBranch(repoPath: string, oldName: string, newName: string) {
+  return runGit(['branch', '-m', '--', oldName, newName], {
+    cwd: repoPath,
+    timeoutMs: 30_000,
+  });
+}
+
+/** 设置跟踪上游（git branch --set-upstream-to=） */
+export async function setUpstream(repoPath: string, branch: string, upstream: string) {
+  return runGit(['branch', `--set-upstream-to=${upstream}`, branch], {
+    cwd: repoPath,
+    timeoutMs: 30_000,
+  });
+}
+
+/** 停止跟踪（git branch --unset-upstream） */
+export async function unsetUpstream(repoPath: string, branch: string) {
+  return runGit(['branch', '--unset-upstream', branch], {
+    cwd: repoPath,
+    timeoutMs: 30_000,
+  });
+}

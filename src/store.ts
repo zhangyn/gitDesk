@@ -73,6 +73,9 @@ import {
   cherryPickContinue,
   createBranch,
   createBranchAt,
+  renameBranch,
+  setUpstream,
+  unsetUpstream,
   createTrackingBranch,
   deleteBranch,
   getOngoingOperation,
@@ -497,6 +500,11 @@ interface AppStore {
   /** 在指定提交上创建分支（不切换工作区） */
   createBranchAtOp: (name: string, sha: string) => Promise<void>;
   switchBranchOp: (name: string) => Promise<void>;
+  /** 重命名本地分支（git branch -m） */
+  renameBranchOp: (oldName: string, newName: string) => Promise<void>;
+  /** 设置/停止跟踪上游 */
+  setUpstreamOp: (branch: string, upstream: string) => Promise<void>;
+  unsetUpstreamOp: (branch: string) => Promise<void>;
   deleteBranchOp: (name: string) => Promise<void>;
   mergeBranchOp: (name: string, squash?: boolean) => Promise<void>;
   rebaseOntoOp: (name: string) => Promise<void>;
@@ -1842,6 +1850,29 @@ export const useStore = create<AppStore>()((set, get) => {
       await mutate(`在 ${sha.slice(0, 7)} 上创建分支 ${name}`, false, async () => {
         const res = await createBranchAt(getRepoPath(), name, sha);
         if (res.code !== 0) throw new Error(res.stderr.trim() || '创建分支失败');
+      });
+    },
+
+    async renameBranchOp(oldName, newName) {
+      await mutate(`重命名分支 ${oldName} → ${newName}`, false, async () => {
+        const res = await renameBranch(getRepoPath(), oldName, newName);
+        if (res.code !== 0) {
+          throw new Error(res.stderr.trim() || '重命名失败（跟踪分支与上游指向不同时 git 会拒绝）');
+        }
+      });
+    },
+
+    async setUpstreamOp(branch, upstream) {
+      await mutate(`${branch} → 跟踪 ${upstream}`, false, async () => {
+        const res = await setUpstream(getRepoPath(), branch, upstream);
+        if (res.code !== 0) throw new Error(res.stderr.trim() || '设置上游失败');
+      });
+    },
+
+    async unsetUpstreamOp(branch) {
+      await mutate(`${branch} 停止跟踪上游`, false, async () => {
+        const res = await unsetUpstream(getRepoPath(), branch);
+        if (res.code !== 0) throw new Error(res.stderr.trim() || '停止跟踪失败');
       });
     },
 

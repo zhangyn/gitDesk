@@ -1,4 +1,4 @@
-import type { DiffHunk, DiffLine } from '../types';
+import type { DiffHunk } from '../types';
 
 export interface Segment {
   text: string;

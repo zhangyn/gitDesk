@@ -4,6 +4,8 @@ import { hasStaged, hasWorktree, useStore } from '../store';
 import { sortEntries } from '../git/fileSort';
 import { absPath } from '../git/ops/repo';
 import type { CommitFile, StatusEntry } from '../types';
+import { ContextMenu, type CtxItem } from '../ui/ContextMenu';
+import { copyText } from '../ui/clipboard';
 
 type Tone = 'add' | 'mod' | 'del' | 'rename' | 'conflict' | 'untracked' | 'none';
 
@@ -51,7 +53,15 @@ const FILE_TONE: Record<string, Tone> = {
 };
 
 /** 工作区变更行。单击选中并预览，Ctrl 切换勾选，Shift 连选 */
-function ChangeRow({ entry, order }: { entry: StatusEntry; order: string[] }) {
+function ChangeRow({
+  entry,
+  order,
+  onCtx,
+}: {
+  entry: StatusEntry;
+  order: string[];
+  onCtx: (x: number, y: number, entry: StatusEntry) => void;
+}) {
   const target = useStore((s) => s.target);
   const repo = useStore((s) => s.repo);
   const picked = useStore((s) => s.pickedPaths.includes(entry.path));
@@ -79,7 +89,11 @@ function ChangeRow({ entry, order }: { entry: StatusEntry; order: string[] }) {
       className={`chg-row${active ? ' is-active' : ''}${picked ? ' is-checked' : ''}${
         unmerged ? ' is-conflict' : ''
       }`}
-      title={`${entry.path}\n${describeEntry(entry)}\n单击选中并预览 · Ctrl 多选 · Shift 连选 · 双击放大`}
+      title={`${entry.path}\n${describeEntry(entry)}\n单击选中并预览 · Ctrl 多选 · Shift 连选 · 双击放大 · 右键更多`}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onCtx(e.clientX, e.clientY, entry);
+      }}
       onDoubleClick={async () => {
         await showChange(entry);
         openDiffModal();
@@ -220,8 +234,78 @@ export function ChangesPanel() {
   const stagePicked = useStore((s) => s.stagePicked);
   const unstagePicked = useStore((s) => s.unstagePicked);
   const discardPicked = useStore((s) => s.discardPicked);
+  const stageEntry = useStore((s) => s.stageEntry);
+  const unstageEntry = useStore((s) => s.unstageEntry);
+  const discardEntry = useStore((s) => s.discardEntry);
+  const ignoreEntry = useStore((s) => s.ignoreEntry);
+  const repo = useStore((s) => s.repo);
   const target = useStore((s) => s.target);
   const listRef = useRef<HTMLDivElement | null>(null);
+
+  /** 变更行右键菜单的锚点 */
+  const [rowCtx, setRowCtx] = useState<{ x: number; y: number; entry: StatusEntry } | null>(null);
+  const rowCtxItems: CtxItem[] = useMemo(() => {
+    if (!rowCtx) return [];
+    const e = rowCtx.entry;
+    const dis = busy !== null;
+    const untracked = e.kind === 'untracked';
+    const staged = e.kind !== 'untracked' && e.index !== '.';
+    const worktree = untracked || e.worktree !== '.';
+    const items: CtxItem[] = [
+      { label: '预览这个文件', onClick: () => void showChange(e) },
+      {
+        label: '放大查看（弹窗）',
+        onClick: async () => {
+          await showChange(e);
+          openDiffModal();
+        },
+      },
+    ];
+    if (worktree && e.kind !== 'unmerged') {
+      items.push({
+        label: '暂存整个文件',
+        sepBefore: true,
+        disabled: dis,
+        onClick: () => void stageEntry(e),
+      });
+    }
+    if (staged) {
+      items.push({ label: '取消暂存整个文件', disabled: dis, onClick: () => void unstageEntry(e) });
+    }
+    if (worktree) {
+      if (untracked) {
+        items.push({
+          label: '忽略（写入 .gitignore）',
+          disabled: dis,
+          onClick: () => void ignoreEntry(e),
+        });
+      }
+      items.push({
+        label: untracked ? '删除未跟踪文件…' : '丢弃工作区改动…',
+        danger: true,
+        disabled: dis,
+        onClick: () => void discardEntry(e),
+      });
+    }
+    if (repo) {
+      items.push({
+        label: '复制路径',
+        sepBefore: true,
+        onClick: () => void copyText(absPath(repo.path, e.path)),
+      });
+    }
+    return items;
+  }, [
+    rowCtx,
+    busy,
+    repo,
+    showChange,
+    openDiffModal,
+    stageEntry,
+    unstageEntry,
+    ignoreEntry,
+    discardEntry,
+  ]);
 
   const [filter, setFilter] = useState('');
 
@@ -450,7 +534,12 @@ export function ChangesPanel() {
               <div className="empty-hint small">没有匹配的文件</div>
             )}
             {entries.map((e) => (
-              <ChangeRow key={`${e.path}-${e.kind}`} entry={e} order={order} />
+              <ChangeRow
+                key={`${e.path}-${e.kind}`}
+                entry={e}
+                order={order}
+                onCtx={(x, y, entry) => setRowCtx({ x, y, entry })}
+              />
             ))}
           </>
         ) : (
@@ -464,6 +553,15 @@ export function ChangesPanel() {
           </>
         )}
       </div>
+
+      {rowCtx && (
+        <ContextMenu
+          x={rowCtx.x}
+          y={rowCtx.y}
+          items={rowCtxItems}
+          onClose={() => setRowCtx(null)}
+        />
+      )}
     </div>
   );
 }

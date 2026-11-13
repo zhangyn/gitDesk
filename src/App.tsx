@@ -180,6 +180,7 @@ export default function App() {
     selectAllFiles,
     setSettingsOpen,
     settingsOpen,
+    setSettingsOpen,
     cloneOpen,
     setCloneOpen,
   ]);
