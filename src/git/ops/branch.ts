@@ -154,3 +154,30 @@ export async function unsetUpstream(repoPath: string, branch: string) {
     timeoutMs: 30_000,
   });
 }
+
+/**
+ * Squash 最近 N 个提交：git reset --soft HEAD~N + 重新提交。
+ * 只支持「从 HEAD 往回数」的连续区间（图上从选中提交到 HEAD 必须连续且无 merge），
+ * 失败时错误原样展示，工作区不丢内容（soft reset 保留 index）。
+ */
+export async function squashLast(repoPath: string, count: number, message: string) {
+  const res = await runGit(['reset', '--soft', `HEAD~${count}`], {
+    cwd: repoPath,
+    timeoutMs: 60_000,
+  });
+  if (res.code !== 0) return res;
+  return runGit(['commit', '--file', '-', '--cleanup=strip'], {
+    cwd: repoPath,
+    input: message,
+    timeoutMs: 120_000,
+  });
+}
+
+/** 改写提交信息（仅限 HEAD；中间提交需要 rebase，暂不支持） */
+export async function amendMessage(repoPath: string, message: string) {
+  return runGit(['commit', '--amend', '--file', '-', '--cleanup=strip'], {
+    cwd: repoPath,
+    input: message,
+    timeoutMs: 120_000,
+  });
+}

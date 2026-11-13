@@ -61,6 +61,9 @@ export function CommitList() {
   const bisecting = useStore((s) => s.bisecting);
   const createBranchAtOp = useStore((s) => s.createBranchAtOp);
   const createTagOp = useStore((s) => s.createTagOp);
+  const squashToHeadOp = useStore((s) => s.squashToHeadOp);
+  const amendMessageOp = useStore((s) => s.amendMessageOp);
+  const headOid = useStore((s) => s.status?.branch.oid ?? null);
 
   /** 右键菜单的锚点：屏幕坐标 + 目标提交 */
   const [ctx, setCtx] = useState<{ x: number; y: number; sha: string; subject: string } | null>(
@@ -139,6 +142,29 @@ export function CommitList() {
         disabled: dis,
       },
     ];
+    // 历史改写类：squash 区间和「仅 HEAD」的改写信息（位置 = HEAD 往回数）
+    if (headOid) {
+      const idx = graph.findIndex((r) => r.sha === sha);
+      const headIdx = graph.findIndex((r) => r.sha === headOid);
+      if (idx >= 0 && headIdx >= 0 && idx <= headIdx) {
+        const count = headIdx - idx + 1;
+        if (count >= 2) {
+          items.push({
+            label: `Squash 最近 ${count} 个提交到 HEAD…`,
+            onClick: () => void squashToHeadOp(sha, count),
+            sepBefore: true,
+            disabled: dis,
+          });
+        } else if (count === 1) {
+          items.push({
+            label: '改写提交信息…',
+            onClick: () => void amendMessageOp(sha),
+            sepBefore: true,
+            disabled: dis,
+          });
+        }
+      }
+    }
     if (bisecting) {
       items.push({
         label: '二分：标记为好',
@@ -173,6 +199,10 @@ export function CommitList() {
     bisecting,
     createBranchAtOp,
     createTagOp,
+    squashToHeadOp,
+    amendMessageOp,
+    graph,
+    headOid,
   ]);
 
   const [searchMode, setSearchMode] = useState<'message' | 'path'>('message');

@@ -73,7 +73,9 @@ import {
   cherryPickContinue,
   createBranch,
   createBranchAt,
+  amendMessage,
   renameBranch,
+  squashLast,
   setUpstream,
   unsetUpstream,
   createTrackingBranch,
@@ -142,7 +144,7 @@ import {
 } from './git/fileSort';
 import { layoutGraph, type GraphRow } from './features/graph/layout';
 import { buildSelectedPatch } from './patch/build';
-import { confirmBox } from './ui/dialog';
+import { confirmBox, promptBox } from './ui/dialog';
 import {
   applyAppearance,
   loadAppearance,
@@ -410,6 +412,13 @@ interface AppStore {
   /** Ctrl+P 快速切换面板（分支/提交混合搜索） */
   quickSwitch: boolean;
   setQuickSwitch: (v: boolean) => void;
+  /** 设置弹窗 */
+  settingsOpen: boolean;
+  setSettingsOpen: (v: boolean) => void;
+  /** 克隆仓库弹窗 */
+  cloneOpen: boolean;
+  setCloneOpen: (v: boolean) => void;
+
   target: DiffTarget | null;
   worktreePatches: FilePatch[];
   stagedPatches: FilePatch[];
@@ -478,6 +487,10 @@ interface AppStore {
   revertOp: (sha: string) => Promise<void>;
   /** 撤销最后一次提交（reset --soft：改动回到暂存区） */
   undoLastCommitOp: (sha: string) => Promise<void>;
+  /** Squash 从选中提交到 HEAD 的连续提交（soft reset + 重写一条提交信息） */
+  squashToHeadOp: (sha: string, count: number) => Promise<void>;
+  /** 改写 HEAD 提交信息 */
+  amendMessageOp: (sha: string) => Promise<void>;
   /** 以指定提交为「坏」开始二分查找 */
   bisectStartOp: (badSha: string) => Promise<void>;
   /** 把当前分支重置到指定提交（soft/mixed/hard） */
@@ -832,6 +845,7 @@ export const useStore = create<AppStore>()((set, get) => {
     centerLayout: loadCenterLayout(),
     quickSwitch: false,
     settingsOpen: false,
+    cloneOpen: false,
 
     setCenterLayout(l) {
       set({ centerLayout: l });
@@ -844,6 +858,14 @@ export const useStore = create<AppStore>()((set, get) => {
 
     setQuickSwitch(v) {
       set({ quickSwitch: v });
+    },
+
+    setSettingsOpen(v) {
+      set({ settingsOpen: v });
+    },
+
+    setCloneOpen(v) {
+      set({ cloneOpen: v });
     },
 
     async boot() {
@@ -1679,6 +1701,58 @@ export const useStore = create<AppStore>()((set, get) => {
         const res = await undoLastCommit(getRepoPath(), onBranch);
         if (res.code !== 0) {
           throw new Error(res.stderr.trim() || '撤销失败');
+        }
+      });
+    },
+
+    /**
+     * Squash：把选中提交到 HEAD 之间的连续提交压成一条。
+     * 区间必须连续（选中提交是 HEAD 往回数第 count 个）且不含 merge 提交，
+     * git reset --soft 失败时错误原样展示（不丢内容）。
+     */
+    async squashToHeadOp(sha, count) {
+      if (count < 2) return;
+      const ok = await confirmBox({
+        title: `把 ${count} 个提交压成一条？`,
+        body: `从 ${sha.slice(0, 7)} 到 HEAD（含两端）会被合成一条提交，需要输入新的提交信息。
+区间必须连续且不含 merge；已推送的提交会被改写，之后需要 force push。`,
+        okText: '开始',
+        danger: true,
+      });
+      if (!ok) return;
+      const message = await promptBox({
+        title: 'Squash 后的提交信息',
+        label: '第一行摘要，空一行写正文',
+        okText: '提交',
+      });
+      if (!message) return;
+      await mutate(`Squash ${count} 个提交`, true, async () => {
+        const res = await squashLast(getRepoPath(), count, message);
+        if (res.code !== 0) {
+          throw new Error((res.stderr || res.stdout).trim() || `squash 失败（退出码 ${res.code}）`);
+        }
+      });
+    },
+
+    /** 改写 HEAD 提交信息（SmartGit 的 Edit Commit Message，仅限 HEAD） */
+    async amendMessageOp(sha) {
+      const head = get().status?.branch.oid;
+      if (sha !== head) {
+        set({ error: '只能改写 HEAD 提交的信息（中间提交需要交互式 rebase，暂未提供）。' });
+        return;
+      }
+      const current = await get().lastCommitMessage();
+      const message = await promptBox({
+        title: '改写提交信息',
+        label: '新信息（留空取消）',
+        initial: current,
+        okText: '改写',
+      });
+      if (!message) return;
+      await mutate('改写提交信息', true, async () => {
+        const res = await amendMessage(getRepoPath(), message);
+        if (res.code !== 0) {
+          throw new Error((res.stderr || res.stdout).trim() || '改写失败');
         }
       });
     },

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { hasStaged, hasWorktree, useStore, type DiffFlags } from '../store';
 import type { Side } from '../types';
 import { DiffView, type DiffMode } from './DiffView';
@@ -8,6 +8,9 @@ import { IconSplit, IconUnified } from '../ui/icons';
 import { HunkNav, useHunkNav } from '../ui/HunkNav';
 import { MenuItem, MenuSep, Popover } from '../ui/Popover';
 import { copyText } from '../ui/clipboard';
+import { getBlame, type BlameLine } from '../git/ops/blame';
+import { BlameView } from './BlameView';
+import { useDiffSearch } from './useDiffSearch';
 
 const MODE_KEY = 'gitdesk.diffMode';
 const DATE_FMT = new Intl.DateTimeFormat('zh-CN', {
@@ -152,6 +155,9 @@ export function DetailPanel() {
   const bisectMarkOp = useStore((s) => s.bisectMarkOp);
   const resetToOp = useStore((s) => s.resetToOp);
   const wordWrap = useStore((s) => s.diffFlags.wordWrap);
+  const openCommit = useStore((s) => s.openCommit);
+  /** 文件视图的 Blame 模式（换文件不重置——用户常连续 blame 多个文件） */
+  const [blameOn, setBlameOn] = useState(false);
 
   const hunkCount = useMemo(() => patches.reduce((n, p) => n + p.hunks.length, 0), [patches]);
   // 中间面板与双击弹窗共用同一套导航；换文件/换提交就回到第 1 块
@@ -194,8 +200,24 @@ export function DetailPanel() {
   const isConflict = conflictSides !== null;
   const entry = status?.entries.find((e) => e.path === target?.path);
 
+  // diff 内搜索（Ctrl+F）：匹配高亮 + 导航 + 滚动定位
+  const search = useDiffSearch(patches, !isConflict && !isCommitView);
+  // 光标变化时滚到当前匹配行
+  useEffect(() => {
+    const m = search.matches[search.cursor];
+    if (!search.open || !m) return;
+    const root = detailRef.current;
+    if (!root) return;
+    // data-dl-key 由 DiffView 渲染行时携带
+    const el = root.querySelector<HTMLElement>(
+      `[data-dl-key="${m.fi}:${m.hunkIndex}:${m.lineIndex}"]`,
+    );
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [search.open, search.cursor, search.matches]);
+  const detailRef = useRef<HTMLDivElement | null>(null);
+
   return (
-    <div className="detail">
+    <div className="detail" ref={detailRef}>
       {isCompareView && target && (
         <div className="pane-head commit-head">
           <span className="commit-subject">
@@ -366,6 +388,15 @@ export function DetailPanel() {
             </>
           )}
           <span className="spacer" />
+          {!isConflict && (
+            <button
+              className={`btn small word-toggle${blameOn ? ' is-on' : ''}`}
+              title="Blame：显示每行最后由哪个提交修改（git blame）"
+              onClick={() => setBlameOn(!blameOn)}
+            >
+              Blame
+            </button>
+          )}
           {!isConflict && <HunkNav count={hunkCount} index={nav.index} onGo={nav.go} />}
           {!isConflict && <WordToggle />}
           {!isConflict && <DiffFlagToggles />}
@@ -377,6 +408,8 @@ export function DetailPanel() {
 
       {isConflict ? (
         <ConflictEditor />
+      ) : blameOn && !isCommitView && !isStashView && !isCompareView && target ? (
+        <BlamePane path={target.path} onOpenCommit={openCommit} />
       ) : (
         <DiffView
           patches={patches}
@@ -387,6 +420,9 @@ export function DetailPanel() {
           mode={mode}
           wrap={wordWrap}
           containerRef={nav.containerRef}
+          hitLine={(fi, hi, li) =>
+            search.isHit(fi, hi, li) ? (search.isCursor(fi, hi, li) ? 'cursor' : 'hit') : null
+          }
           emptyText={
             !isCommitView && !isStashView && !isCompareView && side === 'staged'
               ? '这个文件没有已暂存的内容'
@@ -396,6 +432,68 @@ export function DetailPanel() {
           }
         />
       )}
+
+      {search.open && (
+        <div className="diff-search">
+          <span className="hint mono">⌕</span>
+          <input
+            value={search.query}
+            placeholder="在 diff 中搜索…"
+            spellCheck={false}
+            onChange={(e) => search.setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                if (e.shiftKey) search.prev();
+                else search.next();
+              }
+            }}
+          />
+          <span className="ds-count">
+            {search.matches.length === 0
+              ? '无匹配'
+              : `${search.cursor + 1}/${search.matches.length}`}
+          </span>
+          <button className="icon-btn" title="上一个（Shift+Enter）" onClick={search.prev}>
+            ↑
+          </button>
+          <button className="icon-btn" title="下一个（Enter）" onClick={search.next}>
+            ↓
+          </button>
+          <button className="icon-btn" title="关闭（Esc）" onClick={search.close}>
+            ✕
+          </button>
+        </div>
+      )}
     </div>
   );
+}
+
+/** Blame 面板：懒加载 git blame 数据，按 path 失效 */
+function BlamePane({ path, onOpenCommit }: { path: string; onOpenCommit: (sha: string) => void }) {
+  const repo = useStore((s) => s.repo);
+  const [lines, setLines] = useState<BlameLine[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setLines(null);
+    setError(null);
+    if (!repo) return;
+    void getBlame(repo.path, path)
+      .then((l) => {
+        if (alive) setLines(l);
+      })
+      .catch((e) => {
+        if (alive) setError(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [repo, path]);
+
+  if (error) return <div className="diff-empty">{error}</div>;
+  if (lines === null) return <div className="diff-empty">加载中…</div>;
+  if (lines.length === 0) return <div className="diff-empty">（空文件）</div>;
+  return <BlameView lines={lines} onOpenCommit={onOpenCommit} />;
 }
