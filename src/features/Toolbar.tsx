@@ -146,6 +146,7 @@ export function Toolbar() {
   const centerLayout = useStore((s) => s.centerLayout);
   const setCenterLayout = useStore((s) => s.setCenterLayout);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
+  const setCloneOpen = useStore((s) => s.setCloneOpen);
   const theme = useStore((s) => s.theme);
   const setTheme = useStore((s) => s.setTheme);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -209,6 +210,7 @@ export function Toolbar() {
         }
       >
         <MenuItem onClick={() => void pickRepo()}>+ 打开仓库…</MenuItem>
+        <MenuItem onClick={() => setCloneOpen(true)}>克隆远程仓库…</MenuItem>
         <MenuSep />
         <div className="menu-title">最近仓库</div>
         <div className="menu-scroll">

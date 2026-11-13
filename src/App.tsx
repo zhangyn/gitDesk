@@ -13,6 +13,7 @@ import { StatusBar } from './features/StatusBar';
 import { ToastHost } from './features/ToastHost';
 import { QuickSwitch } from './features/QuickSwitch';
 import { SettingsDialog } from './features/SettingsDialog';
+import { CloneDialog } from './features/CloneDialog';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { useDelayedBusy } from './ui/useDelayedBusy';
 import { flipTheme } from './ui/theme';
@@ -62,6 +63,8 @@ export default function App() {
   const setQuickSwitch = useStore((s) => s.setQuickSwitch);
   const settingsOpen = useStore((s) => s.settingsOpen);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
+  const cloneOpen = useStore((s) => s.cloneOpen);
+  const setCloneOpen = useStore((s) => s.setCloneOpen);
 
   const [leftW, setLeftW] = useState(loadLeftWidth);
   const hostRef = useRef<HTMLElement | null>(null);
@@ -362,6 +365,7 @@ export default function App() {
         <SettingsDialog />
         <QuickSwitch />
         <SettingsDialog />
+        <CloneDialog />
 
         {error && (
           <div className="error-bar">

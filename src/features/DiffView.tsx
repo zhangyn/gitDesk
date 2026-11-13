@@ -133,12 +133,14 @@ function SplitView({
   interactive,
   side,
   maxHunks,
+  hitLine,
 }: {
   patch: FilePatch;
   pi: number;
   interactive: boolean;
   side: Side;
   maxHunks?: number;
+  hitLine?: (hi: number, li: number) => 'hit' | 'cursor' | null;
 }) {
   const selection = useStore((s) => s.selection);
   const toggleKeys = useStore((s) => s.toggleKeys);
@@ -268,8 +270,20 @@ function SplitView({
               </div>
             );
           }
+          // 分栏行：左右任一 cell 命中即整行标记搜索高亮
+          const lHit = row.left && hitLine?.(r.hi, row.left.index);
+          const rHit = row.right && hitLine?.(r.hi, row.right.index);
+          const hit =
+            lHit === 'cursor' || rHit === 'cursor'
+              ? 'cursor'
+              : lHit === 'hit' || rHit === 'hit'
+                ? 'hit'
+                : null;
           return (
-            <div className="dsp-row" key={`r-${r.hi}-${r.ri}`}>
+            <div
+              className={`dsp-row${hit === 'hit' ? ' is-hit' : hit === 'cursor' ? ' is-hit-cursor' : ''}`}
+              key={`r-${r.hi}-${r.ri}`}
+            >
               {cell(row.left, 'old', r.hi)}
               <div className="dsp-divider" />
               {cell(row.right, 'new', r.hi)}
@@ -289,6 +303,7 @@ function UnifiedView({
   side,
   maxHunks,
   wrap,
+  hitLine,
 }: {
   patch: FilePatch;
   pi: number;
@@ -296,6 +311,7 @@ function UnifiedView({
   side: Side;
   maxHunks?: number;
   wrap: boolean;
+  hitLine?: (hi: number, li: number) => 'hit' | 'cursor' | null;
 }) {
   const selection = useStore((s) => s.selection);
   const toggleKeys = useStore((s) => s.toggleKeys);
@@ -386,10 +402,14 @@ function UnifiedView({
           const selectable = interactive && isSelectable(line.kind);
           const key = lineKey(pi, r.hi, r.li, side);
           const sel = selection.has(key);
+          const hit = hitLine?.(r.hi, r.li) ?? null;
           return (
             <div
               key={`${r.hi}-${r.li}`}
-              className={`dl ${line.kind}${sel ? ' is-sel' : ''}${selectable ? ' selectable' : ''}`}
+              data-dl-key={`${pi}:${r.hi}:${r.li}`}
+              className={`dl ${line.kind}${sel ? ' is-sel' : ''}${selectable ? ' selectable' : ''}${
+                hit === 'hit' ? ' is-hit' : hit === 'cursor' ? ' is-hit-cursor' : ''
+              }`}
               onClick={() => {
                 if (selectable) toggleKeys([key]);
               }}
@@ -423,6 +443,7 @@ function FileDiff({
   mode,
   showHead,
   wrap,
+  hitLine,
 }: {
   patch: FilePatch;
   pi: number;
@@ -433,6 +454,8 @@ function FileDiff({
   showHead: boolean;
   /** 自动换行：传给 UnifiedView（换行时行高不固定，退回全量渲染） */
   wrap: boolean;
+  /** diff 内搜索的命中标记 */
+  hitLine?: (fi: number, hi: number, li: number) => 'hit' | 'cursor' | null;
 }) {
   const [expanded, setExpanded] = useState(false);
   const totalLines = useMemo(() => patch.hunks.reduce((n, h) => n + h.lines.length, 0), [patch]);
@@ -478,6 +501,7 @@ function FileDiff({
           interactive={interactive}
           side={side}
           maxHunks={maxHunks}
+          hitLine={hitLine ? (hi, li) => hitLine(pi, hi, li) : undefined}
         />
       ) : (
         <UnifiedView
@@ -487,6 +511,7 @@ function FileDiff({
           side={side}
           maxHunks={maxHunks}
           wrap={wrap}
+          hitLine={hitLine ? (hi, li) => hitLine(pi, hi, li) : undefined}
         />
       )}
 
@@ -514,6 +539,7 @@ export function DiffView({
   emptyText,
   containerRef,
   wrap = false,
+  hitLine,
 }: {
   patches: FilePatch[];
   loading: boolean;
@@ -525,6 +551,8 @@ export function DiffView({
   containerRef?: RefObject<HTMLDivElement>;
   /** 自动换行：超长行折行显示而不是省略号截断 */
   wrap?: boolean;
+  /** diff 内搜索的命中标记（null=未命中） */
+  hitLine?: (fi: number, hi: number, li: number) => 'hit' | 'cursor' | null;
 }) {
   if (loading) return <div className="diff-empty">加载中…</div>;
   if (!hasTarget) return <div className="diff-empty">选择左侧的提交或文件查看差异</div>;
@@ -547,6 +575,7 @@ export function DiffView({
           mode={mode}
           showHead={patches.length > 1}
           wrap={wrap}
+          hitLine={hitLine}
         />
       ))}
     </div>

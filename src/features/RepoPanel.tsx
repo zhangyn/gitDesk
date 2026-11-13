@@ -36,6 +36,7 @@ export function RepoPanel() {
   const removeRecent = useStore((s) => s.removeRecent);
   const closeRepo = useStore((s) => s.closeRepo);
   const busy = useStore((s) => s.busy);
+  const setCloneOpen = useStore((s) => s.setCloneOpen);
 
   const [open, setOpen] = useState(true);
   const [favs, setFavs] = useState<string[]>(loadFavorites);
@@ -111,11 +112,16 @@ export function RepoPanel() {
               </div>
             );
           })}
-          {repo && (
-            <button className="repo-close" onClick={closeRepo}>
-              关闭当前仓库
+          <div className="repo-foot">
+            <button className="repo-close" onClick={() => setCloneOpen(true)}>
+              克隆仓库…
             </button>
-          )}
+            {repo && (
+              <button className="repo-close" onClick={closeRepo}>
+                关闭当前仓库
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>
