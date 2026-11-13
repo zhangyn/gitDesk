@@ -108,17 +108,9 @@ mod shell_host {
     #[link(name = "ole32")]
     extern "system" {
         fn CoInitializeEx(pv: *mut core::ffi::c_void, coinit: u32) -> i32;
-        fn CoUninitialize();
     }
     #[link(name = "user32")]
     extern "system" {
-        fn MsgWaitForMultipleObjectsEx(
-            ncount: u32,
-            phandles: *const core::ffi::c_void,
-            dwduration: u32,
-            dwwakeupmask: u32,
-            dwflags: u32,
-        ) -> u32;
         fn PeekMessageW(
             lpmsg: *mut Msg,
             hwnd: *mut core::ffi::c_void,
@@ -142,7 +134,10 @@ mod shell_host {
 
     type Job = Box<dyn FnOnce() + Send>;
 
-    /// 常驻 STA 线程的任务队列（首次使用时懒启动）
+    /// 常驻 STA 线程的任务队列（首次使用时懒启动）。
+    /// 循环 = recv_timeout(50ms) 收任务 + PeekMessageW 泵 COM 消息。
+    /// 不追求零延迟唤醒（50ms 感知不到），换来的是结构简单、行为可预测：
+    /// channel 的 recv 不依赖任何 Win32 对象，消息泵独立运行。
     fn sender() -> &'static Sender<Job> {
         static TX: OnceLock<Sender<Job>> = OnceLock::new();
         TX.get_or_init(|| {
@@ -150,16 +145,16 @@ mod shell_host {
             std::thread::Builder::new()
                 .name("shell-sta".into())
                 .spawn(move || unsafe {
-                    // STA + 消息泵：shell 的 SHOpenFolderAndSelectItems 内部
-                    // 依赖 COM 消息循环，没有泵就会出现"第一次没反应"
+                    // STA：shell 的 SHOpenFolderAndSelectItems 内部依赖 COM，
+                    // 这个线程是它的专属宿主
                     CoInitializeEx(std::ptr::null_mut(), 0x2); // COINIT_APARTMENTTHREADED
                     loop {
-                        // 等任务或消息：QS_ALLPOSTMESSAGE 覆盖 channel 与 COM 消息
+                        // 收任务：一次清空积压
                         while let Ok(job) = rx.try_recv() {
                             job();
                         }
-                        MsgWaitForMultipleObjectsEx(0, std::ptr::null(), 250, 0x400, 0x4); // QS_ALLPOSTMESSAGE, MWMO_INPUTAVAILABLE
-                        // 泵走全部挂起的窗口消息（COM 内部要用）
+                        // 泵 COM/Shell 的窗口消息（SHOpenFolderAndSelectItems
+                        // 跨进程与 explorer 协作时的回调就挂在这些消息上）
                         loop {
                             let mut m = Msg {
                                 hwnd: std::ptr::null_mut(),
@@ -177,6 +172,9 @@ mod shell_host {
                             TranslateMessage(&m);
                             DispatchMessageW(&m);
                         }
+                        // 轻睡一拍：50ms 内的任务延迟用户感知不到，
+                        // 换来不需要额外的事件对象/转发线程
+                        std::thread::sleep(std::time::Duration::from_millis(50));
                     }
                 })
                 .expect("无法创建 shell STA 线程");
