@@ -79,11 +79,15 @@ function encodeIco(entries) {
 }
 
 /* ---------------- 光栅化 ---------------- */
-const BG_TOP = [0x23, 0x28, 0x35];
-const BG_BOT = [0x14, 0x18, 0x22];
-const LINE = [0x58, 0xa6, 0xff];
-const NODE = [0x7e, 0xe7, 0x87];
-const HOLE = [0x14, 0x18, 0x22];
+/* 浅色版：白底 + 加深的泳道色（深色底上原来的亮蓝/亮绿在白底会发虚） */
+const BG_TOP = [0xf7, 0xf9, 0xfc];
+const BG_BOT = [0xdf, 0xe6, 0xf0];
+const LINE = [0x1f, 0x6f, 0xeb];
+const NODE = [0x2d, 0xa4, 0x4e];
+/** 节点掏空的颜色要贴近该处背景（渐变 68% 位置），否则会看到一个深色洞 */
+const HOLE = [0xe8, 0xed, 0xf5];
+/** 外圈描边：浅色图标放在白色背景上需要一点边界 */
+const EDGE = [0xbf, 0xcb, 0xdc];
 
 function blend(px, size, x, y, rgb, a) {
   if (a <= 0) return;
@@ -136,6 +140,17 @@ function draw(size) {
     for (let x = 0; x < s; x++) {
       const d = roundRectSdf(x + 0.5, y + 0.5, inset, inset, s - inset, s - inset, radius);
       blend(px, s, x, y, col, Math.max(0, Math.min(1, 0.5 - d)));
+    }
+  }
+
+  // 外圈描边（只在图标足够大时画，16px 会糊成一团）
+  if (s >= 24) {
+    const w = Math.max(0.8, s * 0.012);
+    for (let y = 0; y < s; y++) {
+      for (let x = 0; x < s; x++) {
+        const d = Math.abs(roundRectSdf(x + 0.5, y + 0.5, inset, inset, s - inset, s - inset, radius));
+        blend(px, s, x, y, EDGE, Math.max(0, Math.min(1, w / 2 - d + 0.5)));
+      }
     }
   }
 

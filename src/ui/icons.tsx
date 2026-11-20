@@ -225,30 +225,39 @@ export function Logo({ size = 46, className }: { size?: number; className?: stri
     <svg width={size} height={size} viewBox="0 0 46 46" className={className} aria-hidden>
       <defs>
         <linearGradient id="gd-logo-bg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#232835" />
-          <stop offset="1" stopColor="#141822" />
+          <stop offset="0" stopColor="#f7f9fc" />
+          <stop offset="1" stopColor="#dfe6f0" />
         </linearGradient>
       </defs>
-      <rect x="1.6" y="1.6" width="42.8" height="42.8" rx="10.1" fill="url(#gd-logo-bg)" />
+      <rect
+        x="1.6"
+        y="1.6"
+        width="42.8"
+        height="42.8"
+        rx="10.1"
+        fill="url(#gd-logo-bg)"
+        stroke="#bfcbdc"
+        strokeWidth="0.6"
+      />
       <path
         d="M15.6 9.2 V31.3"
-        stroke="#7ee787"
+        stroke="#2da44e"
         strokeWidth="2.5"
         strokeLinecap="round"
         fill="none"
       />
       <path
         d="M15.6 31.3 H33.1"
-        stroke="#58a6ff"
+        stroke="#1f6feb"
         strokeWidth="2.5"
         strokeLinecap="round"
         fill="none"
       />
-      <circle cx="15.6" cy="9.2" r="3.45" fill="#7ee787" />
-      <circle cx="15.6" cy="31.3" r="3.45" fill="#58a6ff" />
-      <circle cx="15.6" cy="31.3" r="1.45" fill="#161a24" />
-      <circle cx="33.1" cy="31.3" r="3.45" fill="#58a6ff" />
-      <circle cx="33.1" cy="31.3" r="1.45" fill="#161a24" />
+      <circle cx="15.6" cy="9.2" r="3.45" fill="#2da44e" />
+      <circle cx="15.6" cy="31.3" r="3.45" fill="#1f6feb" />
+      <circle cx="15.6" cy="31.3" r="1.45" fill="#e8edf5" />
+      <circle cx="33.1" cy="31.3" r="3.45" fill="#1f6feb" />
+      <circle cx="33.1" cy="31.3" r="1.45" fill="#e8edf5" />
     </svg>
   );
 }
