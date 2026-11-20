@@ -1,7 +1,7 @@
 //! 只读文件读取，用于展示「未跟踪文件」的内容（git diff 看不到它们）。
 
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
@@ -80,6 +80,29 @@ pub fn write_text_file(req: WriteRequest) -> Result<u64, String> {
 
 /* ------------------------------------------------- 外部打开 */
 
+/// 把路径规范成 explorer 能吃的形式。
+///
+/// 两个坑（都会表现为「打开的是文档/桌面，而不是目标文件夹」）：
+/// 1. 正斜杠。前端拼的是 `D:/repo/a.txt`，explorer 的 `/select,` 不认正斜杠，
+///    解析失败就退化成打开默认目录。
+/// 2. 引号。`Command::arg` 会自动加引号（`"/select,D:\x.txt"`），explorer 会把
+///    整个引号串当成一个路径，同样解析失败。所以必须用 raw_arg 自己拼。
+///
+/// canonicalize 能顺带把 `..`、相对路径都解掉，但会加 `\\?\` 前缀，要去掉。
+#[cfg(windows)]
+fn reveal_arg(p: &Path) -> String {
+    let native = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let mut s = native.to_string_lossy().replace('/', "\\");
+    if let Some(rest) = s.strip_prefix(r"\\?\") {
+        s = rest.to_string();
+    }
+    if p.is_file() {
+        format!("/select,\"{}\"", s)
+    } else {
+        format!("\"{}\"", s)
+    }
+}
+
 /// 在资源管理器中显示文件/目录。
 /// 文件用 `/select,` 定位并选中；目录直接打开。explorer 自己异步启动，不等待退出。
 #[tauri::command]
@@ -91,11 +114,7 @@ pub fn reveal_in_explorer(path: String) -> Result<(), String> {
     #[cfg(windows)]
     {
         let mut cmd = Command::new("explorer.exe");
-        if p.is_file() {
-            cmd.arg(format!("/select,{}", path));
-        } else {
-            cmd.arg(&path);
-        }
+        cmd.raw_arg(reveal_arg(&p));
         cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -106,6 +125,38 @@ pub fn reveal_in_explorer(path: String) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         Err("仅支持 Windows".to_string())
+    }
+}
+
+#[cfg(all(test, windows))]
+mod reveal_tests {
+    use super::reveal_arg;
+    use std::path::Path;
+
+    #[test]
+    fn file_gets_select_switch_with_quotes() {
+        let dir = std::env::temp_dir();
+        let f = dir.join("gitdesk reveal test.txt");
+        std::fs::write(&f, b"x").unwrap();
+        // 前端给的是正斜杠
+        let slashed = f.to_string_lossy().replace('\\', "/");
+        let arg = reveal_arg(Path::new(&slashed));
+        assert!(arg.starts_with("/select,\""), "应以 /select,\" 开头：{arg}");
+        assert!(arg.ends_with(".txt\""), "应以 \" 结尾：{arg}");
+        // 只看路径部分：开关本身带一个正斜杠
+        let path_part = &arg["/select,".len()..];
+        assert!(!path_part.contains('/'), "路径不应残留正斜杠：{arg}");
+        assert!(!arg.contains(r"\\?\"), "不应残留 canonicalize 前缀：{arg}");
+        std::fs::remove_file(&f).ok();
+    }
+
+    #[test]
+    fn dir_opens_directly() {
+        let dir = std::env::temp_dir();
+        let arg = reveal_arg(&dir);
+        assert!(!arg.contains("/select,"), "目录不该用 /select：{arg}");
+        assert!(arg.starts_with('"') && arg.ends_with('"'), "路径要加引号：{arg}");
+        assert!(!arg.contains('/'), "不应残留正斜杠：{arg}");
     }
 }
 
