@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { currentRefOf as currentRef, isInGraph } from '../git/revFilter';
 import { promptBox } from '../ui/dialog';

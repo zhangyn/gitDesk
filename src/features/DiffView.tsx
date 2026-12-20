@@ -4,6 +4,7 @@ import { useStore } from '../store';
 import { hunkKeys, isSelectable, lineKey } from '../patch/build';
 import type { Segment } from '../patch/wordWorker';
 import { getWordMaps } from '../patch/wordDiffAsync';
+import { diffLineHeightOf } from '../ui/appearance';
 import { useLineWindow } from './useLineWindow';
 
 export type DiffMode = 'split' | 'unified';
@@ -133,6 +134,7 @@ function SplitView({
   interactive,
   side,
   maxHunks,
+  wrap,
   hitLine,
 }: {
   patch: FilePatch;
@@ -140,11 +142,13 @@ function SplitView({
   interactive: boolean;
   side: Side;
   maxHunks?: number;
+  wrap: boolean;
   hitLine?: (hi: number, li: number) => 'hit' | 'cursor' | null;
 }) {
   const selection = useStore((s) => s.selection);
   const toggleKeys = useStore((s) => s.toggleKeys);
   const wordMode = useStore((s) => s.wordDiff);
+  const appearance = useStore((s) => s.appearance);
 
   const cell = (c: Cell | undefined, which: 'old' | 'new', hi: number) => {
     if (!c) return <div className="dsp-cell empty" />;
@@ -204,7 +208,8 @@ function SplitView({
 
   /**
    * 与 UnifiedView 同款：头 + 分栏行混排的扁平序列，行级窗口化。
-   * dsp-row 也是固定行高（CSS .dsp-row height），meta 行 26px。
+   * dsp-row 也是固定行高（--diff-lh），meta 行 26px。
+   * 换行模式下 .dsp-cell 会折行、行高不固定，和 UnifiedView 一样退回全量渲染。
    */
   type SRow = { t: 'head'; hi: number; gap: number } | { t: 'row'; hi: number; ri: number };
   const flat = useMemo(() => {
@@ -217,9 +222,11 @@ function SplitView({
     return rows;
   }, [shown, splitRows]);
 
-  const DSP_ROW_H = 20;
-  const HEAD_H = 26;
-  const winEnabled = flat.length > 800; // 分栏模式的行高固定，wrap 无关
+  // 行高和 CSS 的 --diff-lh 同源（appearance.diffLineHeightOf），改字号后两边一起变；
+  // hunk 头 = 行高 + 6（上下 padding 4 + 边框 2）
+  const DSP_ROW_H = diffLineHeightOf(appearance);
+  const HEAD_H = DSP_ROW_H + 6;
+  const winEnabled = !wrap && flat.length > 800; // 换行模式下 .dsp-cell 折行，行高不固定
   const win = useLineWindow(flat.length, DSP_ROW_H, winEnabled);
   const vis = flat.slice(win.start, win.end);
   const avgH = winEnabled
@@ -316,6 +323,7 @@ function UnifiedView({
   const selection = useStore((s) => s.selection);
   const toggleKeys = useStore((s) => s.toggleKeys);
   const wordMode = useStore((s) => s.wordDiff);
+  const appearance = useStore((s) => s.appearance);
 
   // wordDiff 计算移入 Web Worker（与 SplitView 同款）
   const [wordMaps, setWordMaps] = useState<Map<number, Map<number, Segment[]>>>(new Map());
@@ -339,7 +347,7 @@ function UnifiedView({
   /**
    * 扁平序列模型：hunk 头（head）与 diff 行（line）混排、统一编号，
    * 行级窗口化按这个序列裁剪——hunk 头和 GapRow 都不会丢。
-   * 高度模型：head/GapRow = 26px（CSS 定值），diff 行 = 20px。
+   * 高度模型：head = diff 行高 + 6，diff 行 = --diff-lh（和 CSS 同源）。
    */
   type Row = { t: 'head'; hi: number; gap: number } | { t: 'line'; hi: number; li: number };
   const flat = useMemo(() => {
@@ -351,8 +359,10 @@ function UnifiedView({
     return rows;
   }, [shown]);
 
-  const DIFF_LINE_H = 20;
-  const HEAD_H = 26;
+  // 行高和 CSS 的 --diff-lh 同源（appearance.diffLineHeightOf），改字号后两边一起变；
+  // hunk 头 = 行高 + 6（上下 padding 4 + 边框 2）
+  const DIFF_LINE_H = diffLineHeightOf(appearance);
+  const HEAD_H = DIFF_LINE_H + 6;
   // 自动换行时行高不固定，退回全量渲染
   const winEnabled = !wrap && flat.length > 800;
   const win = useLineWindow(flat.length, DIFF_LINE_H, winEnabled);
@@ -501,6 +511,7 @@ function FileDiff({
           interactive={interactive}
           side={side}
           maxHunks={maxHunks}
+          wrap={wrap}
           hitLine={hitLine ? (hi, li) => hitLine(pi, hi, li) : undefined}
         />
       ) : (

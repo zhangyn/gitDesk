@@ -75,7 +75,10 @@ import {
   createBranchAt,
   amendMessage,
   renameBranch,
-  squashLast,
+  isAncestorOfHead,
+  countSince,
+  firstParentOf,
+  squashTo,
   setUpstream,
   unsetUpstream,
   createTrackingBranch,
@@ -374,8 +377,6 @@ interface AppStore {
   appearance: Appearance;
   setAppearance: (patch: Partial<Appearance>) => void;
   resetAppearance: () => void;
-  settingsOpen: boolean;
-  setSettingsOpen: (open: boolean) => void;
   stagePicked: () => Promise<void>;
   unstagePicked: () => Promise<void>;
   /** 丢弃勾选文件的工作区改动（未跟踪的删除，已跟踪的 restore；逐个执行） */
@@ -487,8 +488,8 @@ interface AppStore {
   revertOp: (sha: string) => Promise<void>;
   /** 撤销最后一次提交（reset --soft：改动回到暂存区） */
   undoLastCommitOp: (sha: string) => Promise<void>;
-  /** Squash 从选中提交到 HEAD 的连续提交（soft reset + 重写一条提交信息） */
-  squashToHeadOp: (sha: string, count: number) => Promise<void>;
+  /** Squash 选中提交..HEAD（含选中提交）：soft reset 到它的第一父提交 + 重写一条提交信息 */
+  squashToHeadOp: (sha: string) => Promise<void>;
   /** 改写 HEAD 提交信息 */
   amendMessageOp: (sha: string) => Promise<void>;
   /** 以指定提交为「坏」开始二分查找 */
@@ -1246,10 +1247,6 @@ export const useStore = create<AppStore>()((set, get) => {
       get().setAppearance({ ...normalizeAppearance(null) });
     },
 
-    setSettingsOpen(open) {
-      set({ settingsOpen: open });
-    },
-
     async stagePicked() {
       const status = get().status;
       const paths = get().pickedPaths.filter((p) => {
@@ -1706,16 +1703,49 @@ export const useStore = create<AppStore>()((set, get) => {
     },
 
     /**
-     * Squash：把选中提交到 HEAD 之间的连续提交压成一条。
-     * 区间必须连续（选中提交是 HEAD 往回数第 count 个）且不含 merge 提交，
+     * Squash：把选中提交..HEAD（含选中提交）压成一条。
+     * 是不是 HEAD 的祖先、区间里有几个提交、落在哪个提交上，都先问 git——
+     * 提交图上的行距在含 merge / 多分支混排时不等于第一父链上的距离，不能拿来数。
      * git reset --soft 失败时错误原样展示（不丢内容）。
      */
-    async squashToHeadOp(sha, count) {
-      if (count < 2) return;
+    async squashToHeadOp(sha) {
+      const head = get().status?.branch.oid;
+      if (!head) return;
+      if (sha === head) {
+        set({ error: 'HEAD 自己就是一个提交，没有可以压缩的区间。' });
+        return;
+      }
+      const path = getRepoPath();
+      if (!(await isAncestorOfHead(path, sha))) {
+        set({ error: '这个提交不在 HEAD 的历史上，不能 squash 到 HEAD。' });
+        return;
+      }
+      let plan: { count: number; merges: number; base: string | null } | null = null;
+      try {
+        const [since, merges, base] = await Promise.all([
+          countSince(path, sha),
+          countSince(path, sha, true),
+          firstParentOf(path, sha),
+        ]);
+        // rev-list <sha>..HEAD 不含选中提交本身
+        plan = { count: since + 1, merges, base };
+      } catch (e) {
+        set({ error: errMsg(e) });
+        return;
+      }
+      if (!plan) return;
+      const { count, merges, base } = plan;
+      if (!base) {
+        set({ error: '区间一直到了根提交，没有更早的提交可以落脚，暂不支持 squash。' });
+        return;
+      }
+      const mergeNote =
+        merges > 0
+          ? `\n\n注意：区间里有 ${merges} 个合并提交，压成一条后合并结构会消失（改动内容都保留在 HEAD 的树里）。`
+          : '';
       const ok = await confirmBox({
         title: `把 ${count} 个提交压成一条？`,
-        body: `从 ${sha.slice(0, 7)} 到 HEAD（含两端）会被合成一条提交，需要输入新的提交信息。
-区间必须连续且不含 merge；已推送的提交会被改写，之后需要 force push。`,
+        body: `从 ${sha.slice(0, 7)} 到 HEAD 之间的 ${count} 个提交（含两端）会合成一条，需要输入新的提交信息。${mergeNote}\n\n已推送的提交会被改写，之后需要 force push。`,
         okText: '开始',
         danger: true,
       });
@@ -1727,7 +1757,7 @@ export const useStore = create<AppStore>()((set, get) => {
       });
       if (!message) return;
       await mutate(`Squash ${count} 个提交`, true, async () => {
-        const res = await squashLast(getRepoPath(), count, message);
+        const res = await squashTo(getRepoPath(), base, message);
         if (res.code !== 0) {
           throw new Error((res.stderr || res.stdout).trim() || `squash 失败（退出码 ${res.code}）`);
         }

@@ -6,6 +6,8 @@
  *   所以改一个变量就等于整体缩放，不用逐条改样式。
  * - 列表行高由 `--row-h` 决定 = 字号 + 行间距。提交图是用 Canvas 画的，
  *   它的 ROW_HEIGHT 必须在 JS 里拿到同一个值（rowHeightOf），否则节点会和文字错位。
+ * - diff 行高同理：DiffView 的行级窗口化按行高算占位，所以行高在这里算成整数 px，
+ *   写进 `--diff-lh`，CSS 只读不自己算（diffLineHeightOf）。
  * - 纯函数放这里，node 环境（验证脚本）也能直接 import：DOM 相关都做了 typeof 守卫。
  */
 
@@ -65,6 +67,17 @@ export function rowHeightDenseOf(a: Appearance): number {
   return Math.max(content, rowHeightOf(n) - 6);
 }
 
+/**
+ * diff 行高（.diff 的 line-height；分栏视图的行和 Blame 行也用它）。
+ * 默认 20px；字号调大后按 1.4286 倍跟（diff 字号是 --fs-base × 0.9643，行高要留出余量）。
+ * DiffView 的行级窗口化按这个值算占位高度，必须和 CSS 一模一样：
+ * 所以由这里算出整数 px，applyAppearance 写进 --diff-lh，CSS 不自己 calc。
+ */
+export function diffLineHeightOf(a: Appearance): number {
+  const n = normalizeAppearance(a);
+  return Math.max(20, Math.round(n.fontSize * 1.4286));
+}
+
 export function loadAppearance(): Appearance {
   try {
     if (typeof localStorage === 'undefined') return APPEARANCE_DEFAULT;
@@ -84,7 +97,7 @@ export function saveAppearance(a: Appearance): void {
   }
 }
 
-/** 把设置写进 CSS 变量（--fs-base / --row-h） */
+/** 把设置写进 CSS 变量（--fs-base / --row-h / --row-h-sm / --diff-lh） */
 export function applyAppearance(a: Appearance): Appearance {
   const n = normalizeAppearance(a);
   if (typeof document !== 'undefined') {
@@ -92,6 +105,7 @@ export function applyAppearance(a: Appearance): Appearance {
     root.style.setProperty('--fs-base', `${n.fontSize}px`);
     root.style.setProperty('--row-h', `${rowHeightOf(n)}px`);
     root.style.setProperty('--row-h-sm', `${rowHeightDenseOf(n)}px`);
+    root.style.setProperty('--diff-lh', `${diffLineHeightOf(n)}px`);
   }
   return n;
 }

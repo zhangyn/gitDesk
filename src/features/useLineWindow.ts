@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
  * 滚动容器不是本组件（是外层 .diff），所以向上找最近的 overflow:auto 祖先。
  * rAF 合并 scroll 事件；容器尺寸/scrollTop 变化都触发重算。
  *
- * 行高必须固定（.diff 的 line-height: 20px），换行模式下（wordWrap）不能用——
+ * 行高必须固定（.diff 的 line-height = --diff-lh，调用方传同一个值），换行模式下（wordWrap）不能用——
  * 调用方负责在 wrap 模式退回全量渲染。
  */
 export function useLineWindow(

@@ -17,7 +17,6 @@ import { CloneDialog } from './features/CloneDialog';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { useDelayedBusy } from './ui/useDelayedBusy';
 import { flipTheme } from './ui/theme';
-import { SettingsDialog } from './features/SettingsDialog';
 
 const LEFT_KEY = 'gitdesk.leftWidth';
 const LEFT_MIN = 190;
@@ -62,7 +61,6 @@ export default function App() {
   const quickSwitchOpen = useStore((s) => s.quickSwitch);
   const setQuickSwitch = useStore((s) => s.setQuickSwitch);
   const settingsOpen = useStore((s) => s.settingsOpen);
-  const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const cloneOpen = useStore((s) => s.cloneOpen);
   const setCloneOpen = useStore((s) => s.setCloneOpen);
 
@@ -183,7 +181,6 @@ export default function App() {
     selectAllFiles,
     setSettingsOpen,
     settingsOpen,
-    setSettingsOpen,
     cloneOpen,
     setCloneOpen,
   ]);
@@ -364,7 +361,6 @@ export default function App() {
         <ModalHost />
         <SettingsDialog />
         <QuickSwitch />
-        <SettingsDialog />
         <CloneDialog />
 
         {error && (

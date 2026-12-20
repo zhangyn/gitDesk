@@ -3,6 +3,8 @@
   --fs-base: 14px;
   --row-h: 32px;
   --row-h-sm: 23px;
+  /* diff 行高：由 appearance.diffLineHeightOf 算出写进来（DiffView 的窗口化按同一值算占位） */
+  --diff-lh: 20px;
   --bg: #0d1117;
   --bg-soft: #12161d;
   --bg-panel: #161b22;
@@ -1291,7 +1293,7 @@ body.is-resizing {
   min-height: 0;
   font-family: var(--mono);
   font-size: calc(var(--fs-base) * 0.9286);
-  line-height: 18px;
+  line-height: var(--diff-lh);
 }
 
 .diff-file-head {
@@ -1357,6 +1359,13 @@ body.is-resizing {
   display: flex;
   align-items: baseline;
   white-space: pre;
+}
+
+/* 不换行时一行就是一行文字：高度钉死成行高。行号和正文字号不同，flex 的基线对齐
+   会把行撑高零点几像素；DiffView 的行级窗口化按 --diff-lh 算占位，超长 diff 里会累积出错位 */
+.diff:not(.is-wrap) .dl,
+.diff:not(.is-wrap) .dsp-cell {
+  height: var(--diff-lh);
 }
 
 .dl.selectable {
@@ -3452,10 +3461,9 @@ body.is-resizing-x {
   font-size: calc(var(--fs-base) * 0.9643);
 }
 
-/* diff 文本：字号/行距放宽，长时间看更舒服 */
+/* diff 文本：字号放宽一档，长时间看更舒服（行高见 --diff-lh） */
 .diff {
   font-size: calc(var(--fs-base) * 0.9643);
-  line-height: 20px;
 }
 
 /* ==================== v15：toast / 忽略按钮 / 错误兜底 ==================== */
@@ -3732,13 +3740,16 @@ body.is-resizing-x {
   max-width: 100%;
 }
 
-/* ---------------------------- 外观设置面板 ---------------------------- */
-.settings-modal {
-  width: 470px;
-/* ==================== v17：设置弹窗 ==================== */
-
+/* ---------------------------- 设置弹窗 / 外观设置面板 ----------------------------
+   分组卡片（.set-group）是本弹窗自己的结构；字号、行距滑杆沿用外观设置那套
+   （.set-label / .set-range / .set-value）。设置面板自己也要跟着 --fs-base 缩放，
+   否则字号拉大时这里还是小的。 */
 .modal.settings-dialog {
   width: min(520px, calc(100vw - 48px));
+  /* 字号/行距拉大后内容会比窗口还高（遮罩层不滚动，默认字号下也有 727px）：
+     弹窗自己滚，标题和关闭按钮不会被顶出可视区 */
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -3751,25 +3762,30 @@ body.is-resizing-x {
 }
 
 .set-title {
-  font-size: 12px;
+  font-size: calc(var(--fs-base) * 0.8571);
   font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.4px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .set-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 14px 0;
+}
+
+.set-row.set-col {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
 .set-label {
-  flex: 0 0 58px;
+  flex: 0 0 4.65em;
   color: var(--fg-dim);
-  font-size: calc(var(--fs-base) * 0.893);
+  font-size: calc(var(--fs-base) * 0.8929);
 }
 
 .set-range {
@@ -3781,47 +3797,17 @@ body.is-resizing-x {
 }
 
 .set-value {
-  flex: 0 0 56px;
+  flex: 0 0 4.67em;
   text-align: right;
   font-family: var(--mono);
-  font-size: calc(var(--fs-base) * 0.857);
+  font-size: calc(var(--fs-base) * 0.8571);
   color: var(--accent);
 }
 
-.set-preview {
-  margin-top: 16px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-soft);
-}
-
-.set-preview-title {
-  margin-bottom: 6px;
-  color: var(--muted);
-  font-size: calc(var(--fs-base) * 0.786);
-}
-
-.set-preview-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--row-h);
-}
-
-.set-preview-text {
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.set-row.set-col {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-
+/* 环境信息是一整行文字：块级 + overflow 才能出省略号（flex 容器上不生效） */
 .set-env {
-  font-size: 12.5px;
+  display: block;
+  font-size: calc(var(--fs-base) * 0.8929);
   color: var(--fg-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3831,8 +3817,14 @@ body.is-resizing-x {
 .set-note {
   margin-top: 12px;
   color: var(--muted);
-  font-size: calc(var(--fs-base) * 0.786);
+  font-size: calc(var(--fs-base) * 0.7857);
   line-height: 1.5;
+}
+
+.set-hint {
+  font-size: calc(var(--fs-base) * 0.8214);
+  color: var(--muted);
+  line-height: 1.7;
 }
 
 /* 工作区文件排序：名称 / 状态 */
@@ -3871,10 +3863,6 @@ body.is-resizing-x {
 .sort-arrow {
   color: var(--accent);
   font-size: calc(var(--fs-base) * 0.7857);
-.set-hint {
-  font-size: 11.5px;
-  color: var(--muted);
-  line-height: 1.7;
 }
 
 /* ==================== v18：文件头部单行修正 ==================== */
@@ -3914,18 +3902,20 @@ body.is-resizing-x {
 
 /* ==================== v19：Blame 视图 ==================== */
 
+/* 行高跟 diff 行走（--diff-lh）；固定宽度用 em / calc，字号缩放时各列不被挤坏 */
 .blame {
   flex: 1 1 auto;
   overflow: auto;
   min-height: 0;
-  font-size: 13.5px;
+  font-size: calc(var(--fs-base) * 0.9643);
+  line-height: var(--diff-lh);
 }
 
 .blame-row {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  height: 20px;
+  height: var(--diff-lh);
   cursor: default;
   white-space: nowrap;
 }
@@ -3935,16 +3925,16 @@ body.is-resizing-x {
 }
 
 .blame-no {
-  flex: 0 0 46px;
+  flex: 0 0 4em;
   text-align: right;
   color: var(--dim-1);
-  font-size: 11.5px;
+  font-size: calc(var(--fs-base) * 0.8214);
   user-select: none;
 }
 
 /* 元信息组：短SHA 作者 日期，颜色 = 所属提交的 blame 色 */
 .blame-meta {
-  flex: 0 0 200px;
+  flex: 0 0 calc(var(--fs-base) * 14.2857);
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
@@ -3963,13 +3953,13 @@ body.is-resizing-x {
 .blame-author {
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 120px;
-  font-size: 12px;
+  max-width: 10em;
+  font-size: calc(var(--fs-base) * 0.8571);
 }
 
 .blame-date {
   color: var(--dim-2);
-  font-size: 11.5px;
+  font-size: calc(var(--fs-base) * 0.8214);
   flex: 0 0 auto;
 }
 
@@ -3977,8 +3967,7 @@ body.is-resizing-x {
   flex: 1 1 auto;
   overflow: hidden;
   text-overflow: clip;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(var(--fs-base) * 0.9286);
 }
 
 /* ==================== v20：克隆弹窗 / diff 搜索 ==================== */
@@ -4006,10 +3995,10 @@ body.is-resizing-x {
 .clone-progress {
   margin-top: 10px;
   white-space: pre-wrap;
-  max-height: 120px;
+  max-height: calc(var(--fs-base) * 8.5714);
   overflow-y: auto;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(var(--fs-base) * 0.8571);
 }
 
 .clone-error {
@@ -4018,9 +4007,9 @@ body.is-resizing-x {
   border: 1px solid var(--danger);
   border-radius: 6px;
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: calc(var(--fs-base) * 0.8929);
   white-space: pre-wrap;
-  max-height: 140px;
+  max-height: calc(var(--fs-base) * 10);
   overflow-y: auto;
   font-family: var(--mono);
 }
@@ -4042,20 +4031,20 @@ body.is-resizing-x {
 }
 
 .diff-search input {
-  width: 180px;
+  width: calc(var(--fs-base) * 12.8571);
   padding: 3px 7px;
   border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--bg);
   color: var(--fg);
-  font-size: 12.5px;
+  font-size: calc(var(--fs-base) * 0.8929);
   outline: none;
 }
 
 .diff-search .ds-count {
-  font-size: 11.5px;
+  font-size: calc(var(--fs-base) * 0.8214);
   color: var(--muted);
-  min-width: 46px;
+  min-width: 4em;
   text-align: center;
 }
 
