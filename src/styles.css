@@ -669,8 +669,8 @@ body.is-resizing {
   display: flex;
   align-items: center;
   width: 100%;
-  /* 文件列表行距跟随「外观设置」（min-height：小字号时不切内容） */
-  min-height: var(--row-h);
+  /* 工作区文件行更紧凑（原 --row-h 32px 偏松）；字号放大时由内容自然撑开 */
+  min-height: 22px;
 }
 
 .chg-row.is-active {
@@ -3434,10 +3434,10 @@ body.is-resizing-x {
   font-size: calc(var(--fs-base) * 0.9286);
 }
 
-/* 左栏列表行：更松 */
+/* 左栏列表行：工作区文件保持紧凑，分支/仓库列表稍松 */
 .chg-main {
-  padding: 4px 6px 4px 8px;
-  gap: 8px;
+  padding: 2px 6px 2px 8px;
+  gap: 7px;
 }
 
 .ref-main {
