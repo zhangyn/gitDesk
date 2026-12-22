@@ -1,7 +1,7 @@
 //! 只读文件读取，用于展示「未跟踪文件」的内容（git diff 看不到它们）。
 
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
@@ -80,41 +80,179 @@ pub fn write_text_file(req: WriteRequest) -> Result<u64, String> {
 
 /* ------------------------------------------------- 外部打开 */
 
-/// 把路径规范成 explorer 能吃的形式。
+/// shell COM 调用的专用 STA 线程宿主。
 ///
-/// 两个坑（都会表现为「打开的是文档/桌面，而不是目标文件夹」）：
-/// 1. 正斜杠。前端拼的是 `D:/repo/a.txt`，explorer 的 `/select,` 不认正斜杠，
-///    解析失败就退化成打开默认目录。
-/// 2. 引号。`Command::arg` 会自动加引号（`"/select,D:\x.txt"`），explorer 会把
-///    整个引号串当成一个路径，同样解析失败。所以必须用 raw_arg 自己拼。
-///
-/// canonicalize 能顺带把 `..`、相对路径都解掉，但会加 `\\?\` 前缀，要去掉。
+/// 为什么不直接在 Tauri 命令线程上调用：Tauri 的命令在线程池上执行，
+/// 每次调用线程都可能不同；而 STA（COINIT_APARTMENTTHREADED）要求
+/// 「一个线程一套消息泵」。在任意线程上临时 init/uninit 会出现
+/// 第一次没反应、下一次行为怪异（实测打开到「我的文档」）。
+/// 标准做法：一个常驻 STA 线程跑消息泵，所有 shell 调用派发过去。
 #[cfg(windows)]
-fn reveal_arg(p: &Path) -> String {
-    let native = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-    let mut s = native.to_string_lossy().replace('/', "\\");
-    if let Some(rest) = s.strip_prefix(r"\\?\") {
-        s = rest.to_string();
+mod shell_host {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::PathBuf;
+    use std::sync::mpsc::{channel, Sender};
+    use std::sync::OnceLock;
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ILCreateFromPathW(path: *const u16) -> *mut core::ffi::c_void;
+        fn SHOpenFolderAndSelectItems(
+            pidl_folder: *mut core::ffi::c_void,
+            cidl: u32,
+            apidl: *const *mut core::ffi::c_void,
+            flags: u32,
+        ) -> i32;
+        fn ILFree(pidl: *mut core::ffi::c_void);
     }
-    if p.is_file() {
-        format!("/select,\"{}\"", s)
-    } else {
-        format!("\"{}\"", s)
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoInitializeEx(pv: *mut core::ffi::c_void, coinit: u32) -> i32;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn PeekMessageW(
+            lpmsg: *mut Msg,
+            hwnd: *mut core::ffi::c_void,
+            min: u32,
+            max: u32,
+            remove: u32,
+        ) -> i32;
+        fn TranslateMessage(lpmsg: *const Msg) -> i32;
+        fn DispatchMessageW(lpmsg: *const Msg) -> isize;
+    }
+    #[repr(C)]
+    struct Msg {
+        hwnd: *mut core::ffi::c_void,
+        message: u32,
+        wparam: usize,
+        lparam: isize,
+        time: u32,
+        ptx: i32,
+        pty: i32,
+    }
+
+    type Job = Box<dyn FnOnce() + Send>;
+
+    /// 常驻 STA 线程的任务队列（首次使用时懒启动）。
+    /// 循环 = recv_timeout(50ms) 收任务 + PeekMessageW 泵 COM 消息。
+    /// 不追求零延迟唤醒（50ms 感知不到），换来的是结构简单、行为可预测：
+    /// channel 的 recv 不依赖任何 Win32 对象，消息泵独立运行。
+    fn sender() -> &'static Sender<Job> {
+        static TX: OnceLock<Sender<Job>> = OnceLock::new();
+        TX.get_or_init(|| {
+            let (tx, rx) = channel::<Job>();
+            std::thread::Builder::new()
+                .name("shell-sta".into())
+                .spawn(move || unsafe {
+                    // STA：shell 的 SHOpenFolderAndSelectItems 内部依赖 COM，
+                    // 这个线程是它的专属宿主
+                    CoInitializeEx(std::ptr::null_mut(), 0x2); // COINIT_APARTMENTTHREADED
+                    loop {
+                        // 收任务：一次清空积压
+                        while let Ok(job) = rx.try_recv() {
+                            job();
+                        }
+                        // 泵 COM/Shell 的窗口消息（SHOpenFolderAndSelectItems
+                        // 跨进程与 explorer 协作时的回调就挂在这些消息上）
+                        loop {
+                            let mut m = Msg {
+                                hwnd: std::ptr::null_mut(),
+                                message: 0,
+                                wparam: 0,
+                                lparam: 0,
+                                time: 0,
+                                ptx: 0,
+                                pty: 0,
+                            };
+                            if PeekMessageW(&mut m, std::ptr::null_mut(), 0, 0, 0) == 0 {
+                                break;
+                            }
+                            PeekMessageW(&mut m, std::ptr::null_mut(), 0, 0, 1);
+                            TranslateMessage(&m);
+                            DispatchMessageW(&m);
+                        }
+                        // 轻睡一拍：50ms 内的任务延迟用户感知不到，
+                        // 换来不需要额外的事件对象/转发线程
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                    }
+                })
+                .expect("无法创建 shell STA 线程");
+            tx
+        })
+    }
+
+    /// 在 STA 线程上打开父目录并选中文件；返回人类可读的错误或 None
+    pub(crate) fn open_and_select(file: &PathBuf) -> Result<(), String> {
+        let (done_tx, done_rx) = channel::<Result<(), String>>();
+        let file = file.clone();
+        let job: Job = Box::new(move || {
+            let path = file.to_string_lossy().to_string();
+            unsafe {
+                let item_w: Vec<u16> = std::ffi::OsString::from(&path)
+                    .encode_wide()
+                    .chain(std::iter::once(0))
+                    .collect();
+                let pidl_item = ILCreateFromPathW(item_w.as_ptr());
+                if pidl_item.is_null() {
+                    let _ = done_tx.send(Err(format!("无法定位文件：{path}")));
+                    return;
+                }
+                let parent = file
+                    .parent()
+                    .map(|d| d.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "C:\\".to_string());
+                let parent_w: Vec<u16> = std::ffi::OsString::from(&parent)
+                    .encode_wide()
+                    .chain(std::iter::once(0))
+                    .collect();
+                let pidl_folder = ILCreateFromPathW(parent_w.as_ptr());
+                if pidl_folder.is_null() {
+                    ILFree(pidl_item);
+                    let _ = done_tx.send(Err(format!("无法定位目录：{parent}")));
+                    return;
+                }
+                let hr = SHOpenFolderAndSelectItems(pidl_folder, 1, &pidl_item, 0);
+                ILFree(pidl_folder);
+                ILFree(pidl_item);
+                if hr == 0 {
+                    let _ = done_tx.send(Ok(()));
+                } else {
+                    let _ = done_tx.send(Err(format!("打开资源管理器失败（hr={hr:#x}）")));
+                }
+            }
+        });
+        sender()
+            .send(job)
+            .map_err(|_| "shell 线程已退出".to_string())?;
+        // shell 调用通常 <200ms；超时兜底防挂死
+        done_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap_or_else(|_| Err("打开资源管理器超时".to_string()))
     }
 }
 
-/// 在资源管理器中显示文件/目录。
-/// 文件用 `/select,` 定位并选中；目录直接打开。explorer 自己异步启动，不等待退出。
+/// 在资源管理器中显示文件/目录：文件夹直接打开；文件打开父目录并**选中**该文件。
+///
+/// 不用 `explorer /select` —— 它对带空格路径的解析是出了名地不可靠。
+/// 文件走 shell API `SHOpenFolderAndSelectItems`（专用 STA 线程上执行，
+/// 见 shell_host 模块说明），零解析歧义。
 #[tauri::command]
 pub fn reveal_in_explorer(path: String) -> Result<(), String> {
+    // Windows shell API（ILCreateFromPathW）只认反斜杠；前端按 git 路径习惯
+    // 传的是正斜杠，不转直接喂会解析失败（PIDL=null），表现为无反应
+    let path = path.replace('/', "\\");
     let p = PathBuf::from(&path);
     if !p.exists() {
         return Err(format!("路径不存在：{}", path));
     }
     #[cfg(windows)]
     {
+        if p.is_file() {
+            return shell_host::open_and_select(&p);
+        }
         let mut cmd = Command::new("explorer.exe");
-        cmd.raw_arg(reveal_arg(&p));
+        cmd.arg(&path);
         cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -125,38 +263,6 @@ pub fn reveal_in_explorer(path: String) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         Err("仅支持 Windows".to_string())
-    }
-}
-
-#[cfg(all(test, windows))]
-mod reveal_tests {
-    use super::reveal_arg;
-    use std::path::Path;
-
-    #[test]
-    fn file_gets_select_switch_with_quotes() {
-        let dir = std::env::temp_dir();
-        let f = dir.join("gitdesk reveal test.txt");
-        std::fs::write(&f, b"x").unwrap();
-        // 前端给的是正斜杠
-        let slashed = f.to_string_lossy().replace('\\', "/");
-        let arg = reveal_arg(Path::new(&slashed));
-        assert!(arg.starts_with("/select,\""), "应以 /select,\" 开头：{arg}");
-        assert!(arg.ends_with(".txt\""), "应以 \" 结尾：{arg}");
-        // 只看路径部分：开关本身带一个正斜杠
-        let path_part = &arg["/select,".len()..];
-        assert!(!path_part.contains('/'), "路径不应残留正斜杠：{arg}");
-        assert!(!arg.contains(r"\\?\"), "不应残留 canonicalize 前缀：{arg}");
-        std::fs::remove_file(&f).ok();
-    }
-
-    #[test]
-    fn dir_opens_directly() {
-        let dir = std::env::temp_dir();
-        let arg = reveal_arg(&dir);
-        assert!(!arg.contains("/select,"), "目录不该用 /select：{arg}");
-        assert!(arg.starts_with('"') && arg.ends_with('"'), "路径要加引号：{arg}");
-        assert!(!arg.contains('/'), "不应残留正斜杠：{arg}");
     }
 }
 

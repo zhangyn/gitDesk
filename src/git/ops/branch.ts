@@ -1,4 +1,4 @@
-import { runGit } from '../runner';
+import { runGit, runGitChecked } from '../runner';
 
 export type ResetMode = 'soft' | 'mixed' | 'hard';
 
@@ -129,4 +129,89 @@ export async function cherryPick(repoPath: string, sha: string) {
 /** 生成一个反向提交（不改历史），--no-edit 避免弹编辑器 */
 export async function revertCommit(repoPath: string, sha: string) {
   return runGit(['revert', '--no-edit', sha], { cwd: repoPath, timeoutMs: 300_000 });
+}
+
+/** 重命名分支（git branch -m）。tracked 分支与 upstream 指向不同时 git 会拒绝，错误原样展示 */
+export async function renameBranch(repoPath: string, oldName: string, newName: string) {
+  return runGit(['branch', '-m', '--', oldName, newName], {
+    cwd: repoPath,
+    timeoutMs: 30_000,
+  });
+}
+
+/** 设置跟踪上游（git branch --set-upstream-to=） */
+export async function setUpstream(repoPath: string, branch: string, upstream: string) {
+  return runGit(['branch', `--set-upstream-to=${upstream}`, branch], {
+    cwd: repoPath,
+    timeoutMs: 30_000,
+  });
+}
+
+/** 停止跟踪（git branch --unset-upstream） */
+export async function unsetUpstream(repoPath: string, branch: string) {
+  return runGit(['branch', '--unset-upstream', branch], {
+    cwd: repoPath,
+    timeoutMs: 30_000,
+  });
+}
+
+/** sha 是否在 HEAD 的历史上（git merge-base --is-ancestor，退出码 0 = 是） */
+export async function isAncestorOfHead(repoPath: string, sha: string): Promise<boolean> {
+  const res = await runGit(['merge-base', '--is-ancestor', sha, 'HEAD'], {
+    cwd: repoPath,
+    quiet: true,
+    timeoutMs: 30_000,
+  });
+  return res.code === 0;
+}
+
+/** sha..HEAD 之间的提交数（不含 sha）；merges=true 时只数合并提交 */
+export async function countSince(repoPath: string, sha: string, merges = false): Promise<number> {
+  const res = await runGitChecked(
+    ['rev-list', '--count', ...(merges ? ['--merges'] : []), `${sha}..HEAD`],
+    {
+      cwd: repoPath,
+      quiet: true,
+      timeoutMs: 30_000,
+    },
+  );
+  return Number(res.stdout.trim());
+}
+
+/** sha 的第一父提交——squash 的落脚点。sha 是根提交时没有父提交，返回 null */
+export async function firstParentOf(repoPath: string, sha: string): Promise<string | null> {
+  const res = await runGit(['rev-parse', '--verify', '--quiet', `${sha}^1`], {
+    cwd: repoPath,
+    quiet: true,
+    timeoutMs: 15_000,
+  });
+  return res.code === 0 ? res.stdout.trim() : null;
+}
+
+/**
+ * Squash：git reset --soft <base> + 重新提交，把 base 之后到 HEAD 的提交压成一条。
+ * base 必须是「选中提交的第一父提交」，不能按 HEAD~N 往回数——
+ * 有 merge 或多分支混排时，提交图上的行距不等于第一父链上的距离。
+ * 失败时错误原样展示，工作区不丢内容（soft reset 保留 index）。
+ */
+export async function squashTo(repoPath: string, base: string, message: string) {
+  const res = await runGit(['reset', '--soft', base], {
+    cwd: repoPath,
+    timeoutMs: 60_000,
+  });
+  if (res.code !== 0) return res;
+  return runGit(['commit', '--file', '-', '--cleanup=strip'], {
+    cwd: repoPath,
+    input: message,
+    timeoutMs: 120_000,
+  });
+}
+
+/** 改写提交信息（仅限 HEAD；中间提交需要 rebase，暂不支持） */
+export async function amendMessage(repoPath: string, message: string) {
+  return runGit(['commit', '--amend', '--file', '-', '--cleanup=strip'], {
+    cwd: repoPath,
+    input: message,
+    timeoutMs: 120_000,
+  });
 }

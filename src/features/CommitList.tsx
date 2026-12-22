@@ -61,6 +61,9 @@ export function CommitList() {
   const bisecting = useStore((s) => s.bisecting);
   const createBranchAtOp = useStore((s) => s.createBranchAtOp);
   const createTagOp = useStore((s) => s.createTagOp);
+  const squashToHeadOp = useStore((s) => s.squashToHeadOp);
+  const amendMessageOp = useStore((s) => s.amendMessageOp);
+  const headOid = useStore((s) => s.status?.branch.oid ?? null);
 
   /** 右键菜单的锚点：屏幕坐标 + 目标提交 */
   const [ctx, setCtx] = useState<{ x: number; y: number; sha: string; subject: string } | null>(
@@ -139,6 +142,28 @@ export function CommitList() {
         disabled: dis,
       },
     ];
+    // 历史改写类：HEAD → 改写提交信息；HEAD 之前的提交 → squash 到 HEAD。
+    // 列表最新在上，HEAD 之前的提交行号更大。区间里有几个提交由 op 问 git：
+    // 图上的行距在含 merge / 多分支混排时不等于提交数
+    if (headOid) {
+      const idx = graph.findIndex((r) => r.sha === sha);
+      const headIdx = graph.findIndex((r) => r.sha === headOid);
+      if (idx >= 0 && idx === headIdx) {
+        items.push({
+          label: '改写提交信息…',
+          onClick: () => void amendMessageOp(sha),
+          sepBefore: true,
+          disabled: dis,
+        });
+      } else if (idx > headIdx && headIdx >= 0) {
+        items.push({
+          label: 'Squash 到 HEAD…',
+          onClick: () => void squashToHeadOp(sha),
+          sepBefore: true,
+          disabled: dis,
+        });
+      }
+    }
     if (bisecting) {
       items.push({
         label: '二分：标记为好',
@@ -173,6 +198,10 @@ export function CommitList() {
     bisecting,
     createBranchAtOp,
     createTagOp,
+    squashToHeadOp,
+    amendMessageOp,
+    graph,
+    headOid,
   ]);
 
   const [searchMode, setSearchMode] = useState<'message' | 'path'>('message');

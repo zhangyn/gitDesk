@@ -1,7 +1,5 @@
 import type { GraphRow } from './layout';
 
-/** 默认行高；实际值由「外观设置」决定，调用方通过 rowHeight 传入 */
-export const ROW_HEIGHT = 32;
 /** 泳道基准宽度（泳道少时用它） */
 export const LANE_WIDTH = 13;
 export const PAD_X = 8;
@@ -74,7 +72,7 @@ export function drawGraph(
     scrollTop: number;
     selectedIndex: number;
     hoverIndex: number;
-    /** 行高（px）；不传用 ROW_HEIGHT。必须和 DOM 里 .commit-row 的高度一致 */
+    /** 行高（px）：.commit-row 的高度是 var(--row-h)，调用方传 rowHeightOf(appearance)；不传按默认外观的 32px */
     rowHeight?: number;
   },
 ): void {

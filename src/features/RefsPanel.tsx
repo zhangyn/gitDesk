@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { currentRefOf as currentRef, isInGraph } from '../git/revFilter';
 import { promptBox } from '../ui/dialog';
+import { ContextMenu, type CtxItem } from '../ui/ContextMenu';
 
 function Section({
   title,
@@ -102,6 +103,10 @@ export function RefsPanel() {
   const reflog = useStore((s) => s.reflog);
   const loadReflog = useStore((s) => s.loadReflog);
   const openCommit = useStore((s) => s.openCommit);
+  const renameBranchOp = useStore((s) => s.renameBranchOp);
+  const setUpstreamOp = useStore((s) => s.setUpstreamOp);
+  const unsetUpstreamOp = useStore((s) => s.unsetUpstreamOp);
+  const busy = useStore((s) => s.busy);
 
   // 分支/远程/标签多时一个过滤框比逐组翻找快得多（SmartGit 的 speed search 思路）
   const [query, setQuery] = useState('');
@@ -114,12 +119,93 @@ export function RefsPanel() {
   const shownStashes = stashes.filter((s) => match(s.ref) || match(s.subject));
   const head = status?.branch.head ?? null;
 
-  // 勾选状态由 graphPicked 决定：默认（null）只含当前分支，其余一律不勾
   const curRef = currentRef(head);
   const inGraph = useCallback(
     (fullName: string) => isInGraph(graphPicked, fullName, curRef),
     [graphPicked, curRef],
   );
+  /** 分支行右键菜单（重命名/跟踪上游/对比/删除） */
+  const [branchCtx, setBranchCtx] = useState<{
+    x: number;
+    y: number;
+    name: string;
+    fullName: string;
+    upstream: string;
+    current: boolean;
+  } | null>(null);
+
+  const branchCtxItems: CtxItem[] = useMemo(() => {
+    if (!branchCtx) return [];
+    const { name, upstream, current } = branchCtx;
+    const dis = busy !== null;
+    const items: CtxItem[] = [];
+    if (!current) {
+      items.push({
+        label: '切换到此分支',
+        onClick: () => void switchBranchOp(name),
+        disabled: dis,
+      });
+    }
+    items.push({
+      label: '重命名…',
+      sepBefore: true,
+      disabled: dis,
+      onClick: async () => {
+        const nn = await promptBox({
+          title: `重命名分支 ${name}`,
+          label: '新分支名',
+          initial: name,
+          okText: '重命名',
+        });
+        if (nn && nn.trim() !== name) void renameBranchOp(name, nn.trim());
+      },
+    });
+    if (upstream) {
+      items.push({
+        label: `停止跟踪 ${upstream}`,
+        sepBefore: true,
+        disabled: dis,
+        onClick: () => void unsetUpstreamOp(name),
+      });
+    } else {
+      // 没上游：从远程分支里选一个设为跟踪目标
+      for (const r of remotes.slice(0, 6)) {
+        const local = remoteToLocal(r.name);
+        if (local === name) {
+          items.push({
+            label: `跟踪上游 ${r.name}`,
+            sepBefore: true,
+            disabled: dis,
+            onClick: () => void setUpstreamOp(name, r.name),
+          });
+        }
+      }
+    }
+    if (!current) {
+      items.push({
+        label: `与当前分支对比`,
+        onClick: () => void openCompare(head ?? 'HEAD', name),
+      });
+      items.push({
+        label: '删除分支…',
+        danger: true,
+        disabled: dis,
+        onClick: () => void deleteBranchOp(name),
+      });
+    }
+    return items;
+  }, [
+    branchCtx,
+    busy,
+    remotes,
+    head,
+    switchBranchOp,
+    renameBranchOp,
+    setUpstreamOp,
+    unsetUpstreamOp,
+    openCompare,
+    deleteBranchOp,
+  ]);
 
   /** origin/feature-x → 删远端要拆成 remote=origin + branch=feature-x */
   const deleteRemoteRef = (name: string) => {
@@ -224,7 +310,21 @@ export function RefsPanel() {
                 }
                 onChange={() => void toggleGraphRef(b.fullName)}
               />
-              <button className="ref-main" onDoubleClick={() => void switchBranchOp(b.name)}>
+              <button
+                className="ref-main"
+                onDoubleClick={() => void switchBranchOp(b.name)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setBranchCtx({
+                    x: e.clientX,
+                    y: e.clientY,
+                    name: b.name,
+                    fullName: b.fullName,
+                    upstream: b.upstream,
+                    current,
+                  });
+                }}
+              >
                 <span className="dot dot-branch" />
                 <span className="ref-name">{b.name}</span>
                 <TrackBadge ahead={b.ahead} behind={b.behind} gone={b.gone} />
@@ -446,6 +546,15 @@ export function RefsPanel() {
           </div>
         ))}
       </Section>
+
+      {branchCtx && (
+        <ContextMenu
+          x={branchCtx.x}
+          y={branchCtx.y}
+          items={branchCtxItems}
+          onClose={() => setBranchCtx(null)}
+        />
+      )}
     </div>
   );
 }

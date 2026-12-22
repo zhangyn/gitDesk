@@ -3,6 +3,8 @@
   --fs-base: 14px;
   --row-h: 32px;
   --row-h-sm: 23px;
+  /* diff 行高：由 appearance.diffLineHeightOf 算出写进来（DiffView 的窗口化按同一值算占位） */
+  --diff-lh: 20px;
   --bg: #0d1117;
   --bg-soft: #12161d;
   --bg-panel: #161b22;
@@ -1291,7 +1293,7 @@ body.is-resizing {
   min-height: 0;
   font-family: var(--mono);
   font-size: calc(var(--fs-base) * 0.9286);
-  line-height: 18px;
+  line-height: var(--diff-lh);
 }
 
 .diff-file-head {
@@ -1357,6 +1359,13 @@ body.is-resizing {
   display: flex;
   align-items: baseline;
   white-space: pre;
+}
+
+/* 不换行时一行就是一行文字：高度钉死成行高。行号和正文字号不同，flex 的基线对齐
+   会把行撑高零点几像素；DiffView 的行级窗口化按 --diff-lh 算占位，超长 diff 里会累积出错位 */
+.diff:not(.is-wrap) .dl,
+.diff:not(.is-wrap) .dsp-cell {
+  height: var(--diff-lh);
 }
 
 .dl.selectable {
@@ -3452,10 +3461,9 @@ body.is-resizing-x {
   font-size: calc(var(--fs-base) * 0.9643);
 }
 
-/* diff 文本：字号/行距放宽，长时间看更舒服 */
+/* diff 文本：字号放宽一档，长时间看更舒服（行高见 --diff-lh） */
 .diff {
   font-size: calc(var(--fs-base) * 0.9643);
-  line-height: 20px;
 }
 
 /* ==================== v15：toast / 忽略按钮 / 错误兜底 ==================== */
@@ -3732,22 +3740,52 @@ body.is-resizing-x {
   max-width: 100%;
 }
 
-/* ---------------------------- 外观设置面板 ---------------------------- */
-.settings-modal {
-  width: 470px;
+/* ---------------------------- 设置弹窗 / 外观设置面板 ----------------------------
+   分组卡片（.set-group）是本弹窗自己的结构；字号、行距滑杆沿用外观设置那套
+   （.set-label / .set-range / .set-value）。设置面板自己也要跟着 --fs-base 缩放，
+   否则字号拉大时这里还是小的。 */
+.modal.settings-dialog {
+  width: min(520px, calc(100vw - 48px));
+  /* 字号/行距拉大后内容会比窗口还高（遮罩层不滚动，默认字号下也有 727px）：
+     弹窗自己滚，标题和关闭按钮不会被顶出可视区 */
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.set-group {
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.set-title {
+  font-size: calc(var(--fs-base) * 0.8571);
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 10px;
 }
 
 .set-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 14px 0;
+}
+
+.set-row.set-col {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
 .set-label {
-  flex: 0 0 58px;
+  flex: 0 0 4.65em;
   color: var(--fg-dim);
-  font-size: calc(var(--fs-base) * 0.893);
+  font-size: calc(var(--fs-base) * 0.8929);
 }
 
 .set-range {
@@ -3759,35 +3797,18 @@ body.is-resizing-x {
 }
 
 .set-value {
-  flex: 0 0 56px;
+  flex: 0 0 4.67em;
   text-align: right;
   font-family: var(--mono);
-  font-size: calc(var(--fs-base) * 0.857);
+  font-size: calc(var(--fs-base) * 0.8571);
   color: var(--accent);
 }
 
-.set-preview {
-  margin-top: 16px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-soft);
-}
-
-.set-preview-title {
-  margin-bottom: 6px;
-  color: var(--muted);
-  font-size: calc(var(--fs-base) * 0.786);
-}
-
-.set-preview-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--row-h);
-}
-
-.set-preview-text {
+/* 环境信息是一整行文字：块级 + overflow 才能出省略号（flex 容器上不生效） */
+.set-env {
+  display: block;
+  font-size: calc(var(--fs-base) * 0.8929);
+  color: var(--fg-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3796,8 +3817,14 @@ body.is-resizing-x {
 .set-note {
   margin-top: 12px;
   color: var(--muted);
-  font-size: calc(var(--fs-base) * 0.786);
+  font-size: calc(var(--fs-base) * 0.7857);
   line-height: 1.5;
+}
+
+.set-hint {
+  font-size: calc(var(--fs-base) * 0.8214);
+  color: var(--muted);
+  line-height: 1.7;
 }
 
 /* 工作区文件排序：名称 / 状态 */
@@ -3836,4 +3863,230 @@ body.is-resizing-x {
 .sort-arrow {
   color: var(--accent);
   font-size: calc(var(--fs-base) * 0.7857);
+}
+
+/* ==================== v18：文件头部单行修正 ==================== */
+
+/* files-head（工作区列表头）内容有限，不折行——
+   折行会让「已选 N 个 / 图例 / 全部暂存 / 全部取消」掉到第二行。
+   窄时让图例先消失，其余用省略号收缩。 */
+.pane-head.files-head {
+  height: 34px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.files-head .chips-legend {
+  display: none;
+}
+
+@container (min-width: 560px) {
+  .files-head .chips-legend {
+    display: inline;
+  }
+}
+
+/* 文件页签行在窄时收缩（tabs 自身有横向滚动兜底） */
+.files-head .file-tabs {
+  flex: 0 1 auto;
+}
+
+.files-head .link {
+  flex: 0 0 auto;
+}
+
+/* 丢弃勾选（变更列表头部的危险链接） */
+.link.danger-link:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+/* ==================== v19：Blame 视图 ==================== */
+
+/* 行高跟 diff 行走（--diff-lh）；固定宽度用 em / calc，字号缩放时各列不被挤坏 */
+.blame {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+  font-size: calc(var(--fs-base) * 0.9643);
+  line-height: var(--diff-lh);
+}
+
+.blame-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  height: var(--diff-lh);
+  cursor: default;
+  white-space: nowrap;
+}
+
+.blame-row:hover {
+  background: var(--hover-1);
+}
+
+.blame-no {
+  flex: 0 0 4em;
+  text-align: right;
+  color: var(--dim-1);
+  font-size: calc(var(--fs-base) * 0.8214);
+  user-select: none;
+}
+
+/* 元信息组：短SHA 作者 日期，颜色 = 所属提交的 blame 色 */
+.blame-meta {
+  flex: 0 0 calc(var(--fs-base) * 14.2857);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  border-left: 2px solid currentColor;
+  padding-left: 6px;
+}
+
+.blame-meta-empty {
+  color: var(--dim-3) !important;
+  border-left-color: var(--border) !important;
+  opacity: 0.5;
+}
+
+.blame-author {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 10em;
+  font-size: calc(var(--fs-base) * 0.8571);
+}
+
+.blame-date {
+  color: var(--dim-2);
+  font-size: calc(var(--fs-base) * 0.8214);
+  flex: 0 0 auto;
+}
+
+.blame-txt {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: clip;
+  font-size: calc(var(--fs-base) * 0.9286);
+}
+
+/* ==================== v20：克隆弹窗 / diff 搜索 ==================== */
+
+.welcome-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.clone-row {
+  display: flex;
+  gap: 8px;
+}
+
+.clone-row .modal-input {
+  flex: 1 1 auto;
+}
+
+.clone-target {
+  margin-top: 6px;
+  color: var(--fg-dim);
+}
+
+.clone-progress {
+  margin-top: 10px;
+  white-space: pre-wrap;
+  max-height: calc(var(--fs-base) * 8.5714);
+  overflow-y: auto;
+  font-family: var(--mono);
+  font-size: calc(var(--fs-base) * 0.8571);
+}
+
+.clone-error {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  color: var(--danger);
+  font-size: calc(var(--fs-base) * 0.8929);
+  white-space: pre-wrap;
+  max-height: calc(var(--fs-base) * 10);
+  overflow-y: auto;
+  font-family: var(--mono);
+}
+
+/* diff 内搜索条 */
+.diff-search {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--bg-panel);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+.diff-search input {
+  width: calc(var(--fs-base) * 12.8571);
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: calc(var(--fs-base) * 0.8929);
+  outline: none;
+}
+
+.diff-search .ds-count {
+  font-size: calc(var(--fs-base) * 0.8214);
+  color: var(--muted);
+  min-width: 4em;
+  text-align: center;
+}
+
+/* diff 搜索高亮 */
+.dl.is-hit,
+.dsp-row.is-hit {
+  outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.dl.is-hit-cursor,
+.dsp-row.is-hit-cursor {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+/* 仓库列表底部操作行：克隆 / 关闭 */
+.repo-foot {
+  display: flex;
+  gap: 10px;
+  padding: 6px 10px 10px;
+}
+
+.repo-foot .repo-close {
+  flex: 1 1 auto;
+}
+
+/* 克隆弹窗微调：输入行紧凑、选择按钮不换行 */
+.clone-row {
+  align-items: stretch;
+}
+
+.clone-row .modal-input {
+  min-width: 0;
+  padding: 6px 9px;
+}
+
+/* 「选择…」按钮固定不换行：文字一行 + flex:0 0 auto */
+.clone-row .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 6px 12px;
 }

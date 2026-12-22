@@ -12,9 +12,11 @@ import { ModalHost } from './ui/Modal';
 import { StatusBar } from './features/StatusBar';
 import { ToastHost } from './features/ToastHost';
 import { QuickSwitch } from './features/QuickSwitch';
-import { ErrorBoundary } from './ui/ErrorBoundary';
-import { flipTheme } from './ui/theme';
 import { SettingsDialog } from './features/SettingsDialog';
+import { CloneDialog } from './features/CloneDialog';
+import { ErrorBoundary } from './ui/ErrorBoundary';
+import { useDelayedBusy } from './ui/useDelayedBusy';
+import { flipTheme } from './ui/theme';
 
 const LEFT_KEY = 'gitdesk.leftWidth';
 const LEFT_MIN = 190;
@@ -34,6 +36,8 @@ export default function App() {
   const error = useStore((s) => s.error);
   const clearError = useStore((s) => s.clearError);
   const busy = useStore((s) => s.busy);
+  // 防闪：短于 150ms 的 busy（比如操作尾部的「刷新…」）不显示胶囊
+  const busyShown = useDelayedBusy(busy, 150);
   const bottomPanel = useStore((s) => s.bottomPanel);
   const setBottomPanel = useStore((s) => s.setBottomPanel);
   const refresh = useStore((s) => s.refresh);
@@ -56,6 +60,9 @@ export default function App() {
   const hasRemoteOp = useStore((s) => s.remotes.length > 0);
   const quickSwitchOpen = useStore((s) => s.quickSwitch);
   const setQuickSwitch = useStore((s) => s.setQuickSwitch);
+  const settingsOpen = useStore((s) => s.settingsOpen);
+  const cloneOpen = useStore((s) => s.cloneOpen);
+  const setCloneOpen = useStore((s) => s.setCloneOpen);
 
   const [leftW, setLeftW] = useState(loadLeftWidth);
   const hostRef = useRef<HTMLElement | null>(null);
@@ -153,8 +160,11 @@ export default function App() {
           return;
         }
         selectAllFiles();
-      } else if (e.key === 'Escape' && bottomPanel !== 'none') {
-        setBottomPanel(bottomPanel);
+      } else if (e.key === 'Escape') {
+        if (quickSwitchOpen) setQuickSwitch(false);
+        else if (settingsOpen) setSettingsOpen(false);
+        else if (cloneOpen) setCloneOpen(false);
+        else if (bottomPanel !== 'none') setBottomPanel(bottomPanel);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -170,6 +180,9 @@ export default function App() {
     setQuickSwitch,
     selectAllFiles,
     setSettingsOpen,
+    settingsOpen,
+    cloneOpen,
+    setCloneOpen,
   ]);
 
   const startDragLeft = (e: React.MouseEvent) => {
@@ -348,6 +361,7 @@ export default function App() {
         <ModalHost />
         <SettingsDialog />
         <QuickSwitch />
+        <CloneDialog />
 
         {error && (
           <div className="error-bar">
@@ -358,7 +372,7 @@ export default function App() {
           </div>
         )}
 
-        {busy && <div className="busy-pill">{busy}</div>}
+        {busyShown && <div className="busy-pill">{busyShown}</div>}
         <ToastHost />
       </div>
     </ErrorBoundary>

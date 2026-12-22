@@ -73,6 +73,14 @@ import {
   cherryPickContinue,
   createBranch,
   createBranchAt,
+  amendMessage,
+  renameBranch,
+  isAncestorOfHead,
+  countSince,
+  firstParentOf,
+  squashTo,
+  setUpstream,
+  unsetUpstream,
   createTrackingBranch,
   deleteBranch,
   getOngoingOperation,
@@ -139,7 +147,7 @@ import {
 } from './git/fileSort';
 import { layoutGraph, type GraphRow } from './features/graph/layout';
 import { buildSelectedPatch } from './patch/build';
-import { confirmBox } from './ui/dialog';
+import { confirmBox, promptBox } from './ui/dialog';
 import {
   applyAppearance,
   loadAppearance,
@@ -369,10 +377,10 @@ interface AppStore {
   appearance: Appearance;
   setAppearance: (patch: Partial<Appearance>) => void;
   resetAppearance: () => void;
-  settingsOpen: boolean;
-  setSettingsOpen: (open: boolean) => void;
   stagePicked: () => Promise<void>;
   unstagePicked: () => Promise<void>;
+  /** 丢弃勾选文件的工作区改动（未跟踪的删除，已跟踪的 restore；逐个执行） */
+  discardPicked: () => Promise<void>;
   /** 行内差异高亮开关 */
   wordDiff: boolean;
   toggleWordDiff: () => void;
@@ -405,6 +413,12 @@ interface AppStore {
   /** Ctrl+P 快速切换面板（分支/提交混合搜索） */
   quickSwitch: boolean;
   setQuickSwitch: (v: boolean) => void;
+  /** 设置弹窗 */
+  settingsOpen: boolean;
+  setSettingsOpen: (v: boolean) => void;
+  /** 克隆仓库弹窗 */
+  cloneOpen: boolean;
+  setCloneOpen: (v: boolean) => void;
 
   target: DiffTarget | null;
   worktreePatches: FilePatch[];
@@ -474,6 +488,10 @@ interface AppStore {
   revertOp: (sha: string) => Promise<void>;
   /** 撤销最后一次提交（reset --soft：改动回到暂存区） */
   undoLastCommitOp: (sha: string) => Promise<void>;
+  /** Squash 选中提交..HEAD（含选中提交）：soft reset 到它的第一父提交 + 重写一条提交信息 */
+  squashToHeadOp: (sha: string) => Promise<void>;
+  /** 改写 HEAD 提交信息 */
+  amendMessageOp: (sha: string) => Promise<void>;
   /** 以指定提交为「坏」开始二分查找 */
   bisectStartOp: (badSha: string) => Promise<void>;
   /** 把当前分支重置到指定提交（soft/mixed/hard） */
@@ -496,6 +514,11 @@ interface AppStore {
   /** 在指定提交上创建分支（不切换工作区） */
   createBranchAtOp: (name: string, sha: string) => Promise<void>;
   switchBranchOp: (name: string) => Promise<void>;
+  /** 重命名本地分支（git branch -m） */
+  renameBranchOp: (oldName: string, newName: string) => Promise<void>;
+  /** 设置/停止跟踪上游 */
+  setUpstreamOp: (branch: string, upstream: string) => Promise<void>;
+  unsetUpstreamOp: (branch: string) => Promise<void>;
   deleteBranchOp: (name: string) => Promise<void>;
   mergeBranchOp: (name: string, squash?: boolean) => Promise<void>;
   rebaseOntoOp: (name: string) => Promise<void>;
@@ -822,6 +845,8 @@ export const useStore = create<AppStore>()((set, get) => {
     theme: loadTheme(),
     centerLayout: loadCenterLayout(),
     quickSwitch: false,
+    settingsOpen: false,
+    cloneOpen: false,
 
     setCenterLayout(l) {
       set({ centerLayout: l });
@@ -834,6 +859,14 @@ export const useStore = create<AppStore>()((set, get) => {
 
     setQuickSwitch(v) {
       set({ quickSwitch: v });
+    },
+
+    setSettingsOpen(v) {
+      set({ settingsOpen: v });
+    },
+
+    setCloneOpen(v) {
+      set({ cloneOpen: v });
     },
 
     async boot() {
@@ -1214,10 +1247,6 @@ export const useStore = create<AppStore>()((set, get) => {
       get().setAppearance({ ...normalizeAppearance(null) });
     },
 
-    setSettingsOpen(open) {
-      set({ settingsOpen: open });
-    },
-
     async stagePicked() {
       const status = get().status;
       const paths = get().pickedPaths.filter((p) => {
@@ -1239,6 +1268,29 @@ export const useStore = create<AppStore>()((set, get) => {
       await mutate(`取消暂存 ${paths.length} 个文件`, false, () =>
         unstagePaths(getRepoPath(), paths),
       );
+    },
+
+    /** 丢弃勾选文件的工作区改动：未跟踪的删除、已跟踪的 restore（一次确认，批量执行） */
+    async discardPicked() {
+      const status = get().status;
+      const paths = get().pickedPaths.filter((p) => {
+        const e = status?.entries.find((x) => x.path === p);
+        return !!e && (e.kind === 'untracked' || e.worktree !== '.');
+      });
+      if (paths.length === 0) return;
+      const ok = await confirmBox({
+        title: `丢弃 ${paths.length} 个文件的改动？`,
+        body: `${paths.slice(0, 10).join('\n')}${paths.length > 10 ? `\n… 共 ${paths.length} 个` : ''}\n\n未跟踪的文件会被直接删除，已跟踪的改动从工作区移除（暂存区内容保留）。操作前会自动创建备份。`,
+        okText: '丢弃',
+        danger: true,
+      });
+      if (!ok) return;
+      await mutate(`丢弃 ${paths.length} 个文件`, true, async () => {
+        for (const p of paths) {
+          const e = get().status?.entries.find((x) => x.path === p);
+          await discardFileChanges(getRepoPath(), p, e?.kind === 'untracked');
+        }
+      });
     },
 
     toggleWordDiff() {
@@ -1650,6 +1702,91 @@ export const useStore = create<AppStore>()((set, get) => {
       });
     },
 
+    /**
+     * Squash：把选中提交..HEAD（含选中提交）压成一条。
+     * 是不是 HEAD 的祖先、区间里有几个提交、落在哪个提交上，都先问 git——
+     * 提交图上的行距在含 merge / 多分支混排时不等于第一父链上的距离，不能拿来数。
+     * git reset --soft 失败时错误原样展示（不丢内容）。
+     */
+    async squashToHeadOp(sha) {
+      const head = get().status?.branch.oid;
+      if (!head) return;
+      if (sha === head) {
+        set({ error: 'HEAD 自己就是一个提交，没有可以压缩的区间。' });
+        return;
+      }
+      const path = getRepoPath();
+      if (!(await isAncestorOfHead(path, sha))) {
+        set({ error: '这个提交不在 HEAD 的历史上，不能 squash 到 HEAD。' });
+        return;
+      }
+      let plan: { count: number; merges: number; base: string | null } | null = null;
+      try {
+        const [since, merges, base] = await Promise.all([
+          countSince(path, sha),
+          countSince(path, sha, true),
+          firstParentOf(path, sha),
+        ]);
+        // rev-list <sha>..HEAD 不含选中提交本身
+        plan = { count: since + 1, merges, base };
+      } catch (e) {
+        set({ error: errMsg(e) });
+        return;
+      }
+      if (!plan) return;
+      const { count, merges, base } = plan;
+      if (!base) {
+        set({ error: '区间一直到了根提交，没有更早的提交可以落脚，暂不支持 squash。' });
+        return;
+      }
+      const mergeNote =
+        merges > 0
+          ? `\n\n注意：区间里有 ${merges} 个合并提交，压成一条后合并结构会消失（改动内容都保留在 HEAD 的树里）。`
+          : '';
+      const ok = await confirmBox({
+        title: `把 ${count} 个提交压成一条？`,
+        body: `从 ${sha.slice(0, 7)} 到 HEAD 之间的 ${count} 个提交（含两端）会合成一条，需要输入新的提交信息。${mergeNote}\n\n已推送的提交会被改写，之后需要 force push。`,
+        okText: '开始',
+        danger: true,
+      });
+      if (!ok) return;
+      const message = await promptBox({
+        title: 'Squash 后的提交信息',
+        label: '第一行摘要，空一行写正文',
+        okText: '提交',
+      });
+      if (!message) return;
+      await mutate(`Squash ${count} 个提交`, true, async () => {
+        const res = await squashTo(getRepoPath(), base, message);
+        if (res.code !== 0) {
+          throw new Error((res.stderr || res.stdout).trim() || `squash 失败（退出码 ${res.code}）`);
+        }
+      });
+    },
+
+    /** 改写 HEAD 提交信息（SmartGit 的 Edit Commit Message，仅限 HEAD） */
+    async amendMessageOp(sha) {
+      const head = get().status?.branch.oid;
+      if (sha !== head) {
+        set({ error: '只能改写 HEAD 提交的信息（中间提交需要交互式 rebase，暂未提供）。' });
+        return;
+      }
+      const current = await get().lastCommitMessage();
+      const message = await promptBox({
+        title: '改写提交信息',
+        label: '新信息（留空取消）',
+        initial: current,
+        okText: '改写',
+      });
+      if (!message) return;
+      await mutate('改写提交信息', true, async () => {
+        const res = await amendMessage(getRepoPath(), message);
+        if (res.code !== 0) {
+          throw new Error((res.stderr || res.stdout).trim() || '改写失败');
+        }
+      });
+    },
+
     /** 以选中提交为「坏」开始二分查找 */
     async bisectStartOp(badSha) {
       const ok = await confirmBox({
@@ -1817,6 +1954,29 @@ export const useStore = create<AppStore>()((set, get) => {
       await mutate(`在 ${sha.slice(0, 7)} 上创建分支 ${name}`, false, async () => {
         const res = await createBranchAt(getRepoPath(), name, sha);
         if (res.code !== 0) throw new Error(res.stderr.trim() || '创建分支失败');
+      });
+    },
+
+    async renameBranchOp(oldName, newName) {
+      await mutate(`重命名分支 ${oldName} → ${newName}`, false, async () => {
+        const res = await renameBranch(getRepoPath(), oldName, newName);
+        if (res.code !== 0) {
+          throw new Error(res.stderr.trim() || '重命名失败（跟踪分支与上游指向不同时 git 会拒绝）');
+        }
+      });
+    },
+
+    async setUpstreamOp(branch, upstream) {
+      await mutate(`${branch} → 跟踪 ${upstream}`, false, async () => {
+        const res = await setUpstream(getRepoPath(), branch, upstream);
+        if (res.code !== 0) throw new Error(res.stderr.trim() || '设置上游失败');
+      });
+    },
+
+    async unsetUpstreamOp(branch) {
+      await mutate(`${branch} 停止跟踪上游`, false, async () => {
+        const res = await unsetUpstream(getRepoPath(), branch);
+        if (res.code !== 0) throw new Error(res.stderr.trim() || '停止跟踪失败');
       });
     },
 

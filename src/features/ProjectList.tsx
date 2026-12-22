@@ -15,6 +15,7 @@ export function ProjectList() {
   const removeRecent = useStore((s) => s.removeRecent);
   const error = useStore((s) => s.error);
   const busy = useStore((s) => s.busy);
+  const setCloneOpen = useStore((s) => s.setCloneOpen);
 
   return (
     <div className="welcome">
@@ -27,13 +28,22 @@ export function ProjectList() {
           </div>
         </div>
 
-        <button
-          className="btn primary big-btn"
-          onClick={() => void pickRepo()}
-          disabled={busy !== null}
-        >
-          + 打开仓库
-        </button>
+        <div className="welcome-actions">
+          <button
+            className="btn primary big-btn"
+            onClick={() => void pickRepo()}
+            disabled={busy !== null}
+          >
+            + 打开仓库
+          </button>
+          <button
+            className="btn big-btn"
+            onClick={() => setCloneOpen(true)}
+            disabled={busy !== null}
+          >
+            克隆远程仓库…
+          </button>
+        </div>
 
         <div className="welcome-list-head">
           <span>最近打开</span>

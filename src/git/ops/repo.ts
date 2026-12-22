@@ -28,3 +28,12 @@ export function absPath(repoRoot: string, rel: string): string {
   const root = repoRoot.replace(/[\\/]+$/, '');
   return `${root}/${rel}`;
 }
+
+/** 克隆远程仓库到本地目录（git clone --progress）。返回完整结果（进度在 stderr） */
+export async function cloneRepo(url: string, dir: string, cwd: string) {
+  // git 要求在已存在的目录里运行；克隆目标目录不存在也没关系（git 自己创建）
+  return runGit(['clone', '--progress', url, dir], {
+    cwd,
+    timeoutMs: 600_000,
+  });
+}

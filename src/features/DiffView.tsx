@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState, type RefObject } from 'react';
 import type { DiffLine, DiffHunk, FilePatch, Side } from '../types';
 import { useStore } from '../store';
 import { hunkKeys, isSelectable, lineKey } from '../patch/build';
-import { buildWordMap, type Segment } from '../patch/word';
+import type { Segment } from '../patch/wordWorker';
+import { getWordMaps } from '../patch/wordDiffAsync';
+import { diffLineHeightOf } from '../ui/appearance';
+import { useLineWindow } from './useLineWindow';
 
 export type DiffMode = 'split' | 'unified';
 
@@ -131,16 +134,21 @@ function SplitView({
   interactive,
   side,
   maxHunks,
+  wrap,
+  hitLine,
 }: {
   patch: FilePatch;
   pi: number;
   interactive: boolean;
   side: Side;
   maxHunks?: number;
+  wrap: boolean;
+  hitLine?: (hi: number, li: number) => 'hit' | 'cursor' | null;
 }) {
   const selection = useStore((s) => s.selection);
   const toggleKeys = useStore((s) => s.toggleKeys);
   const wordMode = useStore((s) => s.wordDiff);
+  const appearance = useStore((s) => s.appearance);
 
   const cell = (c: Cell | undefined, which: 'old' | 'new', hi: number) => {
     if (!c) return <div className="dsp-cell empty" />;
@@ -175,11 +183,21 @@ function SplitView({
     );
   };
 
-  const wordMaps = useMemo(() => {
-    const m = new Map<number, Map<number, Segment[]>>();
-    if (!wordMode) return m;
-    patch.hunks.forEach((h, hi) => m.set(hi, buildWordMap(h)));
-    return m;
+  // wordDiff 计算移入 Web Worker：大文件不再冻结 UI；结果按 patch 引用缓存
+  const [wordMaps, setWordMaps] = useState<Map<number, Map<number, Segment[]>>>(new Map());
+  useEffect(() => {
+    if (!wordMode) {
+      setWordMaps(new Map());
+      return;
+    }
+    let alive = true;
+    const ready = getWordMaps(patch.hunks, (m) => {
+      if (alive) setWordMaps(m);
+    });
+    if (ready) setWordMaps(ready);
+    return () => {
+      alive = false;
+    };
   }, [patch, wordMode]);
 
   // 分栏行只在 patch 变化时算一次；否则点一行选中会重跑所有 hunk 的转换
@@ -188,55 +206,99 @@ function SplitView({
   // slice(0, k) 保持原始索引，hunk 头和 gapBefore 都按原下标工作
   const shown = patch.hunks.slice(0, maxHunks ?? patch.hunks.length);
 
+  /**
+   * 与 UnifiedView 同款：头 + 分栏行混排的扁平序列，行级窗口化。
+   * dsp-row 也是固定行高（--diff-lh），meta 行 26px。
+   * 换行模式下 .dsp-cell 会折行、行高不固定，和 UnifiedView 一样退回全量渲染。
+   */
+  type SRow = { t: 'head'; hi: number; gap: number } | { t: 'row'; hi: number; ri: number };
+  const flat = useMemo(() => {
+    const rows: SRow[] = [];
+    shown.forEach((h, hi) => {
+      rows.push({ t: 'head', hi, gap: gapBefore(shown[hi - 1], h) });
+      const sr = splitRows[hi] ?? [];
+      for (let ri = 0; ri < sr.length; ri++) rows.push({ t: 'row', hi, ri });
+    });
+    return rows;
+  }, [shown, splitRows]);
+
+  // 行高和 CSS 的 --diff-lh 同源（appearance.diffLineHeightOf），改字号后两边一起变；
+  // hunk 头 = 行高 + 6（上下 padding 4 + 边框 2）
+  const DSP_ROW_H = diffLineHeightOf(appearance);
+  const HEAD_H = DSP_ROW_H + 6;
+  const winEnabled = !wrap && flat.length > 800; // 换行模式下 .dsp-cell 折行，行高不固定
+  const win = useLineWindow(flat.length, DSP_ROW_H, winEnabled);
+  const vis = flat.slice(win.start, win.end);
+  const avgH = winEnabled
+    ? flat.reduce((n, r) => n + (r.t === 'head' ? HEAD_H : DSP_ROW_H), 0) / flat.length
+    : DSP_ROW_H;
+  const padTop = win.start > 0 ? Math.round(win.start * avgH) : 0;
+  const padBottom = win.end < flat.length ? Math.round((flat.length - win.end) * avgH) : 0;
+
   return (
     <>
-      {shown.map((hunk, hi) => {
-        const rows = splitRows[hi] ?? [];
-        // 分栏模式下 hunk 选择仍按「块」操作
-        const keys = hunkKeys(pi, hi, hunk, side);
-        const selCount = keys.filter((k) => selection.has(k)).length;
-        const allSel = keys.length > 0 && selCount === keys.length;
-        const someSel = selCount > 0 && !allSel;
-
-        return (
-          <div className="hunk" key={hi}>
-            <GapRow lines={gapBefore(patch.hunks[hi - 1], hunk)} />
-            <div
-              className={`hunk-head${interactive && keys.length > 0 ? ' interactive' : ''}${
-                allSel ? ' is-sel' : someSel ? ' is-partial' : ''
-              }`}
-              onClick={() => {
-                if (interactive && keys.length > 0) toggleKeys(keys);
-              }}
-              title={interactive ? '点击选中/取消整块' : undefined}
-            >
-              {interactive && keys.length > 0 && (
-                <span className="selbox">{allSel ? '◼' : someSel ? '◧' : '◻'}</span>
-              )}
-              <span className="hh mono">{hunk.header}</span>
-              {interactive && <span className="spacer" />}
-              {interactive && <HunkAction keys={keys} side={side} />}
-            </div>
-
-            {rows.map((row, ri) => {
-              if (row.meta) {
-                return (
-                  <div className="dsp-meta" key={ri}>
-                    \ {row.meta.line.text}
-                  </div>
-                );
-              }
-              return (
-                <div className="dsp-row" key={ri}>
-                  {cell(row.left, 'old', hi)}
-                  <div className="dsp-divider" />
-                  {cell(row.right, 'new', hi)}
+      <div ref={win.ref}>
+        {padTop > 0 && <div style={{ height: padTop }} />}
+        {vis.map((r, k) => {
+          if (r.t === 'head') {
+            const hunk = shown[r.hi];
+            const keys = hunkKeys(pi, r.hi, hunk, side);
+            const selCount = keys.filter((k2) => selection.has(k2)).length;
+            const allSel = keys.length > 0 && selCount === keys.length;
+            const someSel = selCount > 0 && !allSel;
+            return (
+              <div className="hunk" key={`h-${r.hi}-${k}`}>
+                <GapRow lines={r.gap} />
+                <div
+                  className={`hunk-head${interactive && keys.length > 0 ? ' interactive' : ''}${
+                    allSel ? ' is-sel' : someSel ? ' is-partial' : ''
+                  }`}
+                  onClick={() => {
+                    if (interactive && keys.length > 0) toggleKeys(keys);
+                  }}
+                  title={interactive ? '点击选中/取消整块' : undefined}
+                >
+                  {interactive && keys.length > 0 && (
+                    <span className="selbox">{allSel ? '◼' : someSel ? '◧' : '◻'}</span>
+                  )}
+                  <span className="hh mono">{hunk.header}</span>
+                  {interactive && <span className="spacer" />}
+                  {interactive && <HunkAction keys={keys} side={side} />}
                 </div>
-              );
-            })}
-          </div>
-        );
-      })}
+              </div>
+            );
+          }
+          const row = (splitRows[r.hi] ?? [])[r.ri];
+          if (!row) return null;
+          if (row.meta) {
+            return (
+              <div className="dsp-meta" key={`m-${r.hi}-${r.ri}`}>
+                \ {row.meta.line.text}
+              </div>
+            );
+          }
+          // 分栏行：左右任一 cell 命中即整行标记搜索高亮
+          const lHit = row.left && hitLine?.(r.hi, row.left.index);
+          const rHit = row.right && hitLine?.(r.hi, row.right.index);
+          const hit =
+            lHit === 'cursor' || rHit === 'cursor'
+              ? 'cursor'
+              : lHit === 'hit' || rHit === 'hit'
+                ? 'hit'
+                : null;
+          return (
+            <div
+              className={`dsp-row${hit === 'hit' ? ' is-hit' : hit === 'cursor' ? ' is-hit-cursor' : ''}`}
+              key={`r-${r.hi}-${r.ri}`}
+            >
+              {cell(row.left, 'old', r.hi)}
+              <div className="dsp-divider" />
+              {cell(row.right, 'new', r.hi)}
+            </div>
+          );
+        })}
+        {padBottom > 0 && <div style={{ height: padBottom }} />}
+      </div>
     </>
   );
 }
@@ -247,85 +309,137 @@ function UnifiedView({
   interactive,
   side,
   maxHunks,
+  wrap,
+  hitLine,
 }: {
   patch: FilePatch;
   pi: number;
   interactive: boolean;
   side: Side;
   maxHunks?: number;
+  wrap: boolean;
+  hitLine?: (hi: number, li: number) => 'hit' | 'cursor' | null;
 }) {
   const selection = useStore((s) => s.selection);
   const toggleKeys = useStore((s) => s.toggleKeys);
   const wordMode = useStore((s) => s.wordDiff);
+  const appearance = useStore((s) => s.appearance);
 
-  const wordMaps = useMemo(() => {
-    const m = new Map<number, Map<number, Segment[]>>();
-    if (!wordMode) return m;
-    patch.hunks.forEach((h, hi) => m.set(hi, buildWordMap(h)));
-    return m;
+  // wordDiff 计算移入 Web Worker（与 SplitView 同款）
+  const [wordMaps, setWordMaps] = useState<Map<number, Map<number, Segment[]>>>(new Map());
+  useEffect(() => {
+    if (!wordMode) {
+      setWordMaps(new Map());
+      return;
+    }
+    let alive = true;
+    const ready = getWordMaps(patch.hunks, (m) => {
+      if (alive) setWordMaps(m);
+    });
+    if (ready) setWordMaps(ready);
+    return () => {
+      alive = false;
+    };
   }, [patch, wordMode]);
 
   const shown = patch.hunks.slice(0, maxHunks ?? patch.hunks.length);
 
+  /**
+   * 扁平序列模型：hunk 头（head）与 diff 行（line）混排、统一编号，
+   * 行级窗口化按这个序列裁剪——hunk 头和 GapRow 都不会丢。
+   * 高度模型：head = diff 行高 + 6，diff 行 = --diff-lh（和 CSS 同源）。
+   */
+  type Row = { t: 'head'; hi: number; gap: number } | { t: 'line'; hi: number; li: number };
+  const flat = useMemo(() => {
+    const rows: Row[] = [];
+    shown.forEach((h, hi) => {
+      rows.push({ t: 'head', hi, gap: gapBefore(shown[hi - 1], h) });
+      for (let li = 0; li < h.lines.length; li++) rows.push({ t: 'line', hi, li });
+    });
+    return rows;
+  }, [shown]);
+
+  // 行高和 CSS 的 --diff-lh 同源（appearance.diffLineHeightOf），改字号后两边一起变；
+  // hunk 头 = 行高 + 6（上下 padding 4 + 边框 2）
+  const DIFF_LINE_H = diffLineHeightOf(appearance);
+  const HEAD_H = DIFF_LINE_H + 6;
+  // 自动换行时行高不固定，退回全量渲染
+  const winEnabled = !wrap && flat.length > 800;
+  const win = useLineWindow(flat.length, DIFF_LINE_H, winEnabled);
+  const vis = flat.slice(win.start, win.end);
+  // 窗口序列里头部行的近似占比修正：简单起见 pad 用平均高度估算
+  const avgH = winEnabled
+    ? flat.reduce((n, r) => n + (r.t === 'head' ? HEAD_H : DIFF_LINE_H), 0) / flat.length
+    : DIFF_LINE_H;
+  const padTop = win.start > 0 ? Math.round(win.start * avgH) : 0;
+  const padBottom = win.end < flat.length ? Math.round((flat.length - win.end) * avgH) : 0;
+
   return (
     <>
-      {shown.map((hunk, hi) => {
-        const keys = hunkKeys(pi, hi, hunk, side);
-        const selCount = keys.filter((k) => selection.has(k)).length;
-        const allSel = keys.length > 0 && selCount === keys.length;
-        const someSel = selCount > 0 && !allSel;
-
-        return (
-          <div className="hunk" key={hi}>
-            <GapRow lines={gapBefore(patch.hunks[hi - 1], hunk)} />
-            <div
-              className={`hunk-head${interactive && keys.length > 0 ? ' interactive' : ''}${
-                allSel ? ' is-sel' : someSel ? ' is-partial' : ''
-              }`}
-              onClick={() => {
-                if (interactive && keys.length > 0) toggleKeys(keys);
-              }}
-              title={interactive ? '点击选中/取消整块' : undefined}
-            >
-              {interactive && keys.length > 0 && (
-                <span className="selbox">{allSel ? '◼' : someSel ? '◧' : '◻'}</span>
-              )}
-              <span className="hh mono">{hunk.header}</span>
-              {interactive && <span className="spacer" />}
-              {interactive && <HunkAction keys={keys} side={side} />}
-            </div>
-
-            {hunk.lines.map((line, li) => {
-              const selectable = interactive && isSelectable(line.kind);
-              const key = lineKey(pi, hi, li, side);
-              const sel = selection.has(key);
-              return (
+      <div ref={win.ref}>
+        {padTop > 0 && <div style={{ height: padTop }} />}
+        {vis.map((r, k) => {
+          if (r.t === 'head') {
+            const hunk = shown[r.hi];
+            const keys = hunkKeys(pi, r.hi, hunk, side);
+            const selCount = keys.filter((k2) => selection.has(k2)).length;
+            const allSel = keys.length > 0 && selCount === keys.length;
+            const someSel = selCount > 0 && !allSel;
+            return (
+              <div className="hunk" key={`h-${r.hi}-${k}`}>
+                <GapRow lines={r.gap} />
                 <div
-                  key={li}
-                  className={`dl ${line.kind}${sel ? ' is-sel' : ''}${
-                    selectable ? ' selectable' : ''
+                  className={`hunk-head${interactive && keys.length > 0 ? ' interactive' : ''}${
+                    allSel ? ' is-sel' : someSel ? ' is-partial' : ''
                   }`}
                   onClick={() => {
-                    if (selectable) toggleKeys([key]);
+                    if (interactive && keys.length > 0) toggleKeys(keys);
                   }}
+                  title={interactive ? '点击选中/取消整块' : undefined}
                 >
-                  {interactive && <span className="selbox">{sel ? '▪' : ''}</span>}
-                  <span className="ln">{line.oldNo ?? ''}</span>
-                  <span className="ln">{line.newNo ?? ''}</span>
-                  <span className="sign">{sign(line.kind)}</span>
-                  <span className="txt">
-                    {(() => {
-                      const segs = wordMaps.get(hi)?.get(li);
-                      if (!segs) return line.text.length > 0 ? line.text : '\u00a0';
-                      return segs.length > 0 ? <Segments segs={segs} /> : '\u00a0';
-                    })()}
-                  </span>
+                  {interactive && keys.length > 0 && (
+                    <span className="selbox">{allSel ? '◼' : someSel ? '◧' : '◻'}</span>
+                  )}
+                  <span className="hh mono">{hunk.header}</span>
+                  {interactive && <span className="spacer" />}
+                  {interactive && <HunkAction keys={keys} side={side} />}
                 </div>
-              );
-            })}
-          </div>
-        );
-      })}
+              </div>
+            );
+          }
+          const hunk = shown[r.hi];
+          const line = hunk.lines[r.li];
+          const selectable = interactive && isSelectable(line.kind);
+          const key = lineKey(pi, r.hi, r.li, side);
+          const sel = selection.has(key);
+          const hit = hitLine?.(r.hi, r.li) ?? null;
+          return (
+            <div
+              key={`${r.hi}-${r.li}`}
+              data-dl-key={`${pi}:${r.hi}:${r.li}`}
+              className={`dl ${line.kind}${sel ? ' is-sel' : ''}${selectable ? ' selectable' : ''}${
+                hit === 'hit' ? ' is-hit' : hit === 'cursor' ? ' is-hit-cursor' : ''
+              }`}
+              onClick={() => {
+                if (selectable) toggleKeys([key]);
+              }}
+            >
+              {interactive && <span className="selbox">{sel ? '▪' : ''}</span>}
+              <span className="ln">{line.oldNo ?? ''}</span>
+              <span className="ln">{line.newNo ?? ''}</span>
+              <span className="sign">{sign(line.kind)}</span>
+              <span className="txt">
+                {(() => {
+                  const segs = wordMaps.get(r.hi)?.get(r.li);
+                  if (!segs) return line.text.length > 0 ? line.text : '\u00a0';
+                  return segs.length > 0 ? <Segments segs={segs} /> : '\u00a0';
+                })()}
+              </span>
+            </div>
+          );
+        })}
+        {padBottom > 0 && <div style={{ height: padBottom }} />}
+      </div>
     </>
   );
 }
@@ -338,6 +452,8 @@ function FileDiff({
   side,
   mode,
   showHead,
+  wrap,
+  hitLine,
 }: {
   patch: FilePatch;
   pi: number;
@@ -346,6 +462,10 @@ function FileDiff({
   mode: DiffMode;
   /** 多文件时每个文件前显示路径头；单文件时路径已在面板标题里，不重复 */
   showHead: boolean;
+  /** 自动换行：传给 UnifiedView（换行时行高不固定，退回全量渲染） */
+  wrap: boolean;
+  /** diff 内搜索的命中标记 */
+  hitLine?: (fi: number, hi: number, li: number) => 'hit' | 'cursor' | null;
 }) {
   const [expanded, setExpanded] = useState(false);
   const totalLines = useMemo(() => patch.hunks.reduce((n, h) => n + h.lines.length, 0), [patch]);
@@ -391,6 +511,8 @@ function FileDiff({
           interactive={interactive}
           side={side}
           maxHunks={maxHunks}
+          wrap={wrap}
+          hitLine={hitLine ? (hi, li) => hitLine(pi, hi, li) : undefined}
         />
       ) : (
         <UnifiedView
@@ -399,6 +521,8 @@ function FileDiff({
           interactive={interactive}
           side={side}
           maxHunks={maxHunks}
+          wrap={wrap}
+          hitLine={hitLine ? (hi, li) => hitLine(pi, hi, li) : undefined}
         />
       )}
 
@@ -426,6 +550,7 @@ export function DiffView({
   emptyText,
   containerRef,
   wrap = false,
+  hitLine,
 }: {
   patches: FilePatch[];
   loading: boolean;
@@ -437,6 +562,8 @@ export function DiffView({
   containerRef?: RefObject<HTMLDivElement>;
   /** 自动换行：超长行折行显示而不是省略号截断 */
   wrap?: boolean;
+  /** diff 内搜索的命中标记（null=未命中） */
+  hitLine?: (fi: number, hi: number, li: number) => 'hit' | 'cursor' | null;
 }) {
   if (loading) return <div className="diff-empty">加载中…</div>;
   if (!hasTarget) return <div className="diff-empty">选择左侧的提交或文件查看差异</div>;
@@ -458,6 +585,8 @@ export function DiffView({
           side={side}
           mode={mode}
           showHead={patches.length > 1}
+          wrap={wrap}
+          hitLine={hitLine}
         />
       ))}
     </div>
