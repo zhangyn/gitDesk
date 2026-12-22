@@ -204,11 +204,14 @@ function SplitView({
   const splitRows = useMemo(() => patch.hunks.map((h) => toSplitRows(h)), [patch]);
 
   // slice(0, k) 保持原始索引，hunk 头和 gapBefore 都按原下标工作
-  const shown = patch.hunks.slice(0, maxHunks ?? patch.hunks.length);
+  const shown = useMemo(
+    () => patch.hunks.slice(0, maxHunks ?? patch.hunks.length),
+    [patch, maxHunks],
+  );
 
   /**
    * 与 UnifiedView 同款：头 + 分栏行混排的扁平序列，行级窗口化。
-   * dsp-row 也是固定行高（--diff-lh），meta 行 26px。
+   * dsp-row 也是固定行高（--diff-lh），meta 行 = 行高 + 2。
    * 换行模式下 .dsp-cell 会折行、行高不固定，和 UnifiedView 一样退回全量渲染。
    */
   type SRow = { t: 'head'; hi: number; gap: number } | { t: 'row'; hi: number; ri: number };
@@ -223,22 +226,28 @@ function SplitView({
   }, [shown, splitRows]);
 
   // 行高和 CSS 的 --diff-lh 同源（appearance.diffLineHeightOf），改字号后两边一起变；
-  // hunk 头 = 行高 + 6（上下 padding 4 + 边框 2）
+  // hunk 头 = 行高 + 6（上下 padding 4 + 边框 2），gap 行 = 行高 + 4，meta 行 = 行高 + 2
   const DSP_ROW_H = diffLineHeightOf(appearance);
   const HEAD_H = DSP_ROW_H + 6;
+  const GAP_H = DSP_ROW_H + 4;
+  const META_H = DSP_ROW_H + 2;
   const winEnabled = !wrap && flat.length > 800; // 换行模式下 .dsp-cell 折行，行高不固定
-  const win = useLineWindow(flat.length, DSP_ROW_H, winEnabled);
+  const heights = useMemo(
+    () =>
+      flat.map((r) => {
+        if (r.t === 'head') return HEAD_H + (r.gap > 0 ? GAP_H : 0);
+        const row = (splitRows[r.hi] ?? [])[r.ri];
+        return row?.meta ? META_H : DSP_ROW_H;
+      }),
+    [flat, splitRows, DSP_ROW_H, HEAD_H, GAP_H, META_H],
+  );
+  const win = useLineWindow(heights, winEnabled);
   const vis = flat.slice(win.start, win.end);
-  const avgH = winEnabled
-    ? flat.reduce((n, r) => n + (r.t === 'head' ? HEAD_H : DSP_ROW_H), 0) / flat.length
-    : DSP_ROW_H;
-  const padTop = win.start > 0 ? Math.round(win.start * avgH) : 0;
-  const padBottom = win.end < flat.length ? Math.round((flat.length - win.end) * avgH) : 0;
 
   return (
     <>
       <div ref={win.ref}>
-        {padTop > 0 && <div style={{ height: padTop }} />}
+        {win.padTop > 0 && <div style={{ height: win.padTop }} />}
         {vis.map((r, k) => {
           if (r.t === 'head') {
             const hunk = shown[r.hi];
@@ -297,7 +306,7 @@ function SplitView({
             </div>
           );
         })}
-        {padBottom > 0 && <div style={{ height: padBottom }} />}
+        {win.padBottom > 0 && <div style={{ height: win.padBottom }} />}
       </div>
     </>
   );
@@ -342,7 +351,10 @@ function UnifiedView({
     };
   }, [patch, wordMode]);
 
-  const shown = patch.hunks.slice(0, maxHunks ?? patch.hunks.length);
+  const shown = useMemo(
+    () => patch.hunks.slice(0, maxHunks ?? patch.hunks.length),
+    [patch, maxHunks],
+  );
 
   /**
    * 扁平序列模型：hunk 头（head）与 diff 行（line）混排、统一编号，
@@ -360,24 +372,23 @@ function UnifiedView({
   }, [shown]);
 
   // 行高和 CSS 的 --diff-lh 同源（appearance.diffLineHeightOf），改字号后两边一起变；
-  // hunk 头 = 行高 + 6（上下 padding 4 + 边框 2）
+  // hunk 头 = 行高 + 6（上下 padding 4 + 边框 2），gap 行 = 行高 + 4
   const DIFF_LINE_H = diffLineHeightOf(appearance);
   const HEAD_H = DIFF_LINE_H + 6;
+  const GAP_H = DIFF_LINE_H + 4;
   // 自动换行时行高不固定，退回全量渲染
   const winEnabled = !wrap && flat.length > 800;
-  const win = useLineWindow(flat.length, DIFF_LINE_H, winEnabled);
+  const heights = useMemo(
+    () => flat.map((r) => (r.t === 'head' ? HEAD_H + (r.gap > 0 ? GAP_H : 0) : DIFF_LINE_H)),
+    [flat, DIFF_LINE_H, HEAD_H, GAP_H],
+  );
+  const win = useLineWindow(heights, winEnabled);
   const vis = flat.slice(win.start, win.end);
-  // 窗口序列里头部行的近似占比修正：简单起见 pad 用平均高度估算
-  const avgH = winEnabled
-    ? flat.reduce((n, r) => n + (r.t === 'head' ? HEAD_H : DIFF_LINE_H), 0) / flat.length
-    : DIFF_LINE_H;
-  const padTop = win.start > 0 ? Math.round(win.start * avgH) : 0;
-  const padBottom = win.end < flat.length ? Math.round((flat.length - win.end) * avgH) : 0;
 
   return (
     <>
       <div ref={win.ref}>
-        {padTop > 0 && <div style={{ height: padTop }} />}
+        {win.padTop > 0 && <div style={{ height: win.padTop }} />}
         {vis.map((r, k) => {
           if (r.t === 'head') {
             const hunk = shown[r.hi];
@@ -438,7 +449,7 @@ function UnifiedView({
             </div>
           );
         })}
-        {padBottom > 0 && <div style={{ height: padBottom }} />}
+        {win.padBottom > 0 && <div style={{ height: win.padBottom }} />}
       </div>
     </>
   );

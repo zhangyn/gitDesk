@@ -11,25 +11,14 @@ import { copyText } from '../ui/clipboard';
 import { getBlame, type BlameLine } from '../git/ops/blame';
 import { BlameView } from './BlameView';
 import { useDiffSearch } from './useDiffSearch';
+import { useDiffMode } from './useDiffMode';
 
-const MODE_KEY = 'gitdesk.diffMode';
 const DATE_FMT = new Intl.DateTimeFormat('zh-CN', {
   month: '2-digit',
   day: '2-digit',
   hour: '2-digit',
   minute: '2-digit',
 });
-
-function useDiffMode(): [DiffMode, (m: DiffMode) => void] {
-  const [mode, setMode] = useState<DiffMode>(() =>
-    localStorage.getItem(MODE_KEY) === 'unified' ? 'unified' : 'split',
-  );
-  const update = (m: DiffMode) => {
-    localStorage.setItem(MODE_KEY, m);
-    setMode(m);
-  };
-  return [mode, update];
-}
 
 function sidesLabel(kind: 'commit' | 'file', side: Side, hasParent: boolean): string {
   if (kind === 'commit') return hasParent ? '父提交 ↔ 本次提交' : '空 ↔ 本次提交';

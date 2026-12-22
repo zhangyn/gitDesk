@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useStore } from '../store';
-import { DiffView, type DiffMode } from './DiffView';
+import { DiffView } from './DiffView';
+import { useDiffMode } from './useDiffMode';
 import { DiffActions } from './DiffActions';
 import { IconSplit, IconUnified } from '../ui/icons';
 import { HunkNav, useHunkNav } from '../ui/HunkNav';
@@ -17,6 +18,7 @@ export function DiffModal() {
   const side = useStore((s) => s.side);
   const loading = useStore((s) => s.diffLoading);
   const conflictSides = useStore((s) => s.conflictSides);
+  const [mode, setMode] = useDiffMode();
 
   const hunkCount = useMemo(() => patches.reduce((n, p) => n + p.hunks.length, 0), [patches]);
   // 和中间面板共用同一套差异块导航；换文件/换提交自动回到第 1 块
@@ -49,8 +51,6 @@ export function DiffModal() {
 
   if (!open || !target) return null;
 
-  const mode: DiffMode =
-    localStorage.getItem('gitdesk.diffMode') === 'unified' ? 'unified' : 'split';
   const interactive = !conflictSides && target.kind === 'file';
   const title =
     target.kind === 'commit'
@@ -106,12 +106,20 @@ export function DiffModal() {
           </span>
           <span className="spacer" />
           <div className="mode-toggle" title="视图模式（在中间面板切换会同步）">
-            <span className={`icon-btn${mode === 'split' ? ' is-on' : ''}`}>
+            <button
+              className={`icon-btn${mode === 'split' ? ' is-on' : ''}`}
+              title="分栏对比"
+              onClick={() => setMode('split')}
+            >
               <IconSplit size={12} />
-            </span>
-            <span className={`icon-btn${mode === 'unified' ? ' is-on' : ''}`}>
+            </button>
+            <button
+              className={`icon-btn${mode === 'unified' ? ' is-on' : ''}`}
+              title="统一视图"
+              onClick={() => setMode('unified')}
+            >
               <IconUnified size={12} />
-            </span>
+            </button>
           </div>
         </div>
       </div>

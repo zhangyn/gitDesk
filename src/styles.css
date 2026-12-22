@@ -2611,7 +2611,7 @@ body.is-resizing-x {
 
 .diff-modal .diff {
   font-size: calc(var(--fs-base) * 0.9643);
-  line-height: 19px;
+  line-height: var(--diff-lh);
 }
 
 /* ==================== 浅色主题 ==================== */
