@@ -216,6 +216,17 @@ export function IconBranch({ size, className }: P) {
   );
 }
 
+/** 提交历史：带逆时针箭头的表盘 */
+export function IconHistory({ size, className }: P) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M3.4 4.4A5.6 5.6 0 1 1 2.4 8.2" />
+      <path d="M2.4 1.6v2.8h2.8" />
+      <path d="M8 5.2V8l1.9 1.2" />
+    </svg>
+  );
+}
+
 /**
  * 应用标志：泳道拐角 + 三个节点。
  * 比例与 scripts/gen-icons.mjs 里生成的 png/ico 完全一致，保证界面和图标是同一个标志。

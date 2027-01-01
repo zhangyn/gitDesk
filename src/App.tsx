@@ -4,6 +4,7 @@ import { Toolbar } from './features/Toolbar';
 import { SidePanel } from './features/SidePanel';
 import { ProjectList } from './features/ProjectList';
 import { CenterStack } from './features/CenterStack';
+import { Banners } from './features/Banners';
 import { CommitDialog } from './features/CommitDialog';
 import { CommandLog } from './features/CommandLog';
 import { DiffModal } from './features/DiffModal';
@@ -17,6 +18,7 @@ import { CloneDialog } from './features/CloneDialog';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { useDelayedBusy } from './ui/useDelayedBusy';
 import { flipTheme } from './ui/theme';
+import { openHistoryWindow } from './app/windows';
 
 const LEFT_KEY = 'gitdesk.leftWidth';
 const LEFT_MIN = 190;
@@ -46,18 +48,6 @@ export default function App() {
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const theme = useStore((s) => s.theme);
   const setTheme = useStore((s) => s.setTheme);
-  const ongoing = useStore((s) => s.ongoing);
-  const status = useStore((s) => s.status);
-  const continueOp = useStore((s) => s.continueOp);
-  const skipOp = useStore((s) => s.skipOp);
-  const abortOp = useStore((s) => s.abortOp);
-  const bisecting = useStore((s) => s.bisecting);
-  const bisectInfo = useStore((s) => s.bisectInfo);
-  const bisectMarkOp = useStore((s) => s.bisectMarkOp);
-  const bisectResetOp = useStore((s) => s.bisectResetOp);
-  const pushOp = useStore((s) => s.pushOp);
-  const pullOp = useStore((s) => s.pullOp);
-  const hasRemoteOp = useStore((s) => s.remotes.length > 0);
   const quickSwitchOpen = useStore((s) => s.quickSwitch);
   const setQuickSwitch = useStore((s) => s.setQuickSwitch);
   const settingsOpen = useStore((s) => s.settingsOpen);
@@ -137,6 +127,12 @@ export default function App() {
       } else if (mod && e.key === ',') {
         e.preventDefault();
         setSettingsOpen(true);
+      } else if (mod && e.key.toLowerCase() === 'h') {
+        // 查看历史：另开一个窗口看提交图（主窗口只留改动文件）
+        e.preventDefault();
+        void openHistoryWindow(`历史 — ${useStore.getState().repo?.name ?? ''}`).then((err) => {
+          if (err) useStore.setState({ error: err });
+        });
       } else if (mod && e.key.toLowerCase() === 'a') {
         // 以前这里会把整个页面选蓝（WebView 默认行为）。
         // 输入框/可编辑区域交还给浏览器（选中输入内容），其它地方只全选文件列表。
@@ -223,114 +219,7 @@ export default function App() {
 
         {repo ? (
           <>
-            {ongoing && (
-              <div className="ongoing-banner">
-                <span className="ob-title">进行中：{ongoing}</span>
-                <span className="ob-sub">
-                  {(status?.entries ?? []).filter((e) => e.kind === 'unmerged').length > 0
-                    ? `还有 ${
-                        (status?.entries ?? []).filter((e) => e.kind === 'unmerged').length
-                      } 个冲突文件待解决`
-                    : '所有冲突已解决，可以继续'}
-                </span>
-                <span className="spacer" />
-                <button className="btn small primary" onClick={() => void continueOp()}>
-                  继续
-                </button>
-                {ongoing === 'rebase' && (
-                  <button className="btn small" onClick={() => void skipOp()}>
-                    跳过此提交
-                  </button>
-                )}
-                <button className="btn small danger" onClick={() => void abortOp()}>
-                  中止
-                </button>
-              </div>
-            )}
-
-            {bisecting && (
-              <div className="ongoing-banner bisect-banner">
-                <span className="ob-title">进行中：二分查找（bisect）</span>
-                <span className="ob-sub" title={bisectInfo ?? undefined}>
-                  {bisectInfo
-                    ? bisectInfo
-                    : '先在提交详情里点「好标记」确定范围，然后测试当前检出的代码并标记'}
-                </span>
-                <span className="spacer" />
-                <button
-                  className="btn small primary"
-                  disabled={busy !== null}
-                  title="git bisect good：当前检出的提交表现正常"
-                  onClick={() => void bisectMarkOp('good')}
-                >
-                  当前是好的
-                </button>
-                <button
-                  className="btn small danger"
-                  disabled={busy !== null}
-                  title="git bisect bad：当前检出的提交有问题"
-                  onClick={() => void bisectMarkOp('bad')}
-                >
-                  当前是坏的
-                </button>
-                <button
-                  className="btn small"
-                  disabled={busy !== null}
-                  title="git bisect skip：这个提交测不了，跳过它"
-                  onClick={() => void bisectMarkOp('skip')}
-                >
-                  跳过
-                </button>
-                <button
-                  className="btn small"
-                  disabled={busy !== null}
-                  title="git bisect reset：结束二分并回到原分支"
-                  onClick={() => void bisectResetOp()}
-                >
-                  结束
-                </button>
-              </div>
-            )}
-
-            {/* 同步状态横幅：本地领先/落后上游时给出下一步动作（GitHub Desktop 式） */}
-            {!ongoing &&
-              !bisecting &&
-              !!status?.branch.head &&
-              status.branch.upstream &&
-              (status.branch.ahead > 0 || status.branch.behind > 0) && (
-                <div className="ongoing-banner sync-banner">
-                  <span className="ob-title">
-                    {status.branch.ahead > 0 && (
-                      <>
-                        领先 {status.branch.upstream} {status.branch.ahead} 个提交{' '}
-                      </>
-                    )}
-                    {status.branch.ahead > 0 && status.branch.behind > 0 && (
-                      <span className="ob-sep">·</span>
-                    )}
-                    {status.branch.behind > 0 && <>落后 {status.branch.behind} 个提交</>}
-                  </span>
-                  <span className="spacer" />
-                  <button
-                    className="btn small primary"
-                    disabled={busy !== null || !hasRemoteOp}
-                    onClick={() => void pushOp(false)}
-                    title={`推送到 ${status.branch.upstream}`}
-                  >
-                    推送
-                  </button>
-                  {status.branch.behind > 0 && (
-                    <button
-                      className="btn small"
-                      disabled={busy !== null || !hasRemoteOp}
-                      onClick={() => void pullOp('ff-only')}
-                      title={`从 ${status.branch.upstream} 拉取（仅快进）`}
-                    >
-                      拉取
-                    </button>
-                  )}
-                </div>
-              )}
+            <Banners />
 
             <main
               className="workspace"

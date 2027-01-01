@@ -165,6 +165,17 @@ import {
 } from './ui/appearance';
 import { applyTheme, loadTheme, syncWindowTheme, watchSystemTheme } from './ui/theme';
 import { toast } from './stores/toast';
+import {
+  EV_NEED_REPO,
+  EV_REPO,
+  EV_SETTINGS,
+  broadcast,
+  onBroadcast,
+  setWindowTitle,
+  windowKind,
+  type RepoEvent,
+  type SettingsEvent,
+} from './app/windows';
 
 const RECENT_KEY = 'gitdesk.recent';
 /** 每页加载多少条提交；点「加载更多」就再加一页 */
@@ -611,13 +622,19 @@ let unlistenChanged: UnlistenFn | null = null;
 let watchTimer: ReturnType<typeof setTimeout> | null = null;
 /** refreshRepoBranches 的节流时间戳：左栏分支名不必每次 refresh 都重读 */
 let lastBranchesAt = 0;
+/** 当前是主窗口还是历史窗口（见 app/windows.ts） */
+const KIND = windowKind();
 
 /** 开始监听仓库：磁盘一变就让 UI 自己跟上，不用手动 F5 */
 async function startWatch(path: string): Promise<void> {
-  try {
-    await invoke('watch_repo', { path });
-  } catch {
-    return; // 监听失败不影响正常使用
+  // Rust 里只有一份文件监听，由主窗口负责启动/停止；
+  // 历史窗口只接收它广播出来的变更通知，不去碰那份监听
+  if (KIND === 'workbench') {
+    try {
+      await invoke('watch_repo', { path });
+    } catch {
+      return; // 监听失败不影响正常使用
+    }
   }
   if (unlistenChanged) return;
   unlistenChanged = await listen<{ scope?: string }>('repo://changed', (ev) => {
@@ -640,7 +657,7 @@ function stopWatch(): void {
     clearTimeout(watchTimer);
     watchTimer = null;
   }
-  void invoke('unwatch_repo').catch(() => {});
+  if (KIND === 'workbench') void invoke('unwatch_repo').catch(() => {});
 }
 
 export const useStore = create<AppStore>()((set, get) => {
@@ -956,11 +973,50 @@ export const useStore = create<AppStore>()((set, get) => {
           void syncWindowTheme('system');
         }
       });
+      // 主题 / 外观在另一个窗口里改了，这边跟着走（广播也会发给自己，重复应用是幂等的）
+      onBroadcast<SettingsEvent>(EV_SETTINGS, (s) => {
+        if (s.theme) {
+          applyTheme(s.theme);
+          set({ theme: s.theme });
+          void syncWindowTheme(s.theme);
+        }
+        if (s.appearance) {
+          applyAppearance(s.appearance);
+          set({ appearance: s.appearance });
+        }
+      });
+      // 主窗口有没有回话。回过话（哪怕是「没开仓库」）就不再走兜底
+      let mainAnswered = false;
+      if (KIND === 'workbench') {
+        // 历史窗口启动时会来要当前仓库
+        onBroadcast(
+          EV_NEED_REPO,
+          () => void broadcast(EV_REPO, { path: get().repo?.path ?? null }),
+        );
+      } else {
+        // 历史窗口不自己挑仓库：主窗口开哪个就看哪个
+        onBroadcast<RepoEvent>(EV_REPO, ({ path }) => {
+          mainAnswered = true;
+          if (path === (get().repo?.path ?? null)) return;
+          if (path) void get().openPath(path);
+          else get().closeRepo();
+        });
+      }
       try {
         const info = await probeGit();
         set({ git: info });
         if (!info.found) {
           set({ error: '未找到 git。请安装 Git for Windows，并确认 git 在 PATH 中。' });
+          return;
+        }
+        if (KIND === 'history') {
+          // 先向主窗口要。主窗口不在这台页面上（比如单独打开这个页面调试）才看最近打开的
+          void broadcast(EV_NEED_REPO);
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          if (!mainAnswered && !get().repo) {
+            const first = get().recent[0]?.path;
+            if (first) await get().openPath(first);
+          }
           return;
         }
         const cliRepo = await invoke<string | null>('startup_repo').catch(() => null);
@@ -995,6 +1051,11 @@ export const useStore = create<AppStore>()((set, get) => {
         ].slice(0, MAX_RECENT);
         saveRecent(recent);
         set({ repo, recent, bottomPanel: 'none', graphPicked: loadGraphPicked(repo.path) });
+        if (KIND === 'workbench') {
+          void broadcast(EV_REPO, { path: repo.path });
+        } else {
+          void setWindowTitle(`历史 — ${repo.name}`);
+        }
         await startWatch(repo.path);
         await get().refresh();
         // 刚打开的仓库立刻读一次当前分支（左栏显示 name (branch)）
@@ -1010,6 +1071,7 @@ export const useStore = create<AppStore>()((set, get) => {
     closeRepo() {
       stopWatch();
       set({ repo: null, ...EMPTY_REPO_STATE, bottomPanel: 'none' });
+      if (KIND === 'workbench') void broadcast(EV_REPO, { path: null });
     },
 
     removeRecent(path) {
@@ -1317,6 +1379,7 @@ export const useStore = create<AppStore>()((set, get) => {
       saveAppearance(next);
       applyAppearance(next);
       set({ appearance: next });
+      void broadcast(EV_SETTINGS, { appearance: next });
     },
 
     resetAppearance() {
@@ -1495,6 +1558,7 @@ export const useStore = create<AppStore>()((set, get) => {
       set({ theme });
       applyTheme(theme);
       void syncWindowTheme(theme);
+      void broadcast(EV_SETTINGS, { theme });
     },
 
     async showTabFile(file) {

@@ -5,6 +5,7 @@ import { promptBox } from '../ui/dialog';
 import type { RefEntry } from '../types';
 import { THEME_LABEL, flipTheme } from '../ui/theme';
 import { CompareDialog } from './CompareDialog';
+import { openHistoryWindow } from '../app/windows';
 import {
   IconAuto,
   IconBranch,
@@ -14,6 +15,7 @@ import {
   IconCommit,
   IconCompare,
   IconFolder,
+  IconHistory,
   IconLog,
   IconMerge,
   IconPull,
@@ -262,6 +264,18 @@ export function Toolbar() {
         disabled={disabled || noRepo}
         onClick={() => setBottomPanel('commit')}
         title="Ctrl+K"
+      />
+
+      <TB
+        icon={IconHistory}
+        label="查看历史"
+        disabled={noRepo}
+        onClick={() =>
+          void openHistoryWindow(`历史 — ${repo?.name ?? ''}`).then((err) => {
+            if (err) useStore.setState({ error: err });
+          })
+        }
+        title="另开一个窗口看提交图（Ctrl+H）"
       />
 
       <span className="tb-sep" />
