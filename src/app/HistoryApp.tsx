@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useStore } from '../store';
 import { SidePanel } from '../features/SidePanel';
 import { CenterStack } from '../features/CenterStack';
+import { HistoryToolbar } from '../features/HistoryToolbar';
 import { CommitDialog } from '../features/CommitDialog';
 import { CommandLog } from '../features/CommandLog';
 import { DiffModal } from '../features/DiffModal';
@@ -13,8 +14,8 @@ import { SettingsDialog } from '../features/SettingsDialog';
 import { ModalHost } from '../ui/Modal';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { useDelayedBusy } from '../ui/useDelayedBusy';
-import { THEME_LABEL, flipTheme } from '../ui/theme';
-import { IconAuto, IconMoon, IconRefresh, IconSun } from '../ui/icons';
+import { flipTheme } from '../ui/theme';
+import { SPLIT_W, useLeftWidth } from '../ui/useLeftWidth';
 import {
   EV_HISTORY_READY,
   EV_HISTORY_SELECT,
@@ -23,12 +24,13 @@ import {
   type HistorySelectEvent,
 } from './windows';
 
+const LEFT_KEY = 'gitdesk.history.leftWidth';
+
 /**
- * 历史窗口：只放提交图、选中提交的文件和差异。
+ * 历史窗口：上面提交图，下面「选中提交的文件 | 差异」。
  *
  * 仓库不在这里挑——主窗口开哪个就看哪个（见 store 的 boot）。
- * 第一版先复用现有的左栏和中间区；工具栏只留和看历史有关的几个按钮，
- * 推送、暂存这类工作区操作都在主窗口。
+ * 左栏带勾选框（控制哪些分支参与提交图），还有备份和 Reflog。
  */
 export function HistoryApp() {
   const boot = useStore((s) => s.boot);
@@ -39,18 +41,24 @@ export function HistoryApp() {
   const busy = useStore((s) => s.busy);
   const busyShown = useDelayedBusy(busy, 150);
   const bottomPanel = useStore((s) => s.bottomPanel);
-  const setBottomPanel = useStore((s) => s.setBottomPanel);
-  const refresh = useStore((s) => s.refresh);
   const openCommit = useStore((s) => s.openCommit);
   const openStash = useStore((s) => s.openStash);
-  const theme = useStore((s) => s.theme);
-  const setTheme = useStore((s) => s.setTheme);
-  const settingsOpen = useStore((s) => s.settingsOpen);
-  const setSettingsOpen = useStore((s) => s.setSettingsOpen);
+  const selectedSha = useStore((s) => s.selectedSha);
+  const { leftW, hostRef, startDrag, reset } = useLeftWidth(LEFT_KEY, 260);
 
   useEffect(() => {
     void boot();
   }, [boot]);
+
+  // 选中的提交变了（刚打开、刷新后、搜索换了一批结果），而下面还停在「工作区」页签：
+  // 自动切到这个提交的文件——历史窗口里「选中哪个提交，下面就显示它的文件」。
+  // 只在选中变化的那一刻做，用户手动点回「工作区」页签时不打扰。
+  const prevSelected = useRef<string | null>(null);
+  useEffect(() => {
+    if (selectedSha === prevSelected.current) return;
+    prevSelected.current = selectedSha;
+    if (selectedSha && useStore.getState().fileTab === 'worktree') void openCommit(selectedSha);
+  }, [selectedSha, openCommit]);
 
   // 主窗口说「看这个提交 / stash」（Blame 点过来、左栏点标签或 Stash）
   useEffect(
@@ -72,79 +80,51 @@ export function HistoryApp() {
       const mod = e.ctrlKey || e.metaKey;
       if (e.key === 'F5' || (mod && e.key.toLowerCase() === 'r')) {
         e.preventDefault();
-        void refresh();
+        void useStore.getState().refresh();
+      } else if (mod && e.key.toLowerCase() === 'f') {
+        // 搜索提交：把光标放进工具栏的搜索框
+        e.preventDefault();
+        document.querySelector<HTMLInputElement>('.log-search input')?.focus();
       } else if (mod && e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
-        setTheme(flipTheme(theme));
+        useStore.getState().setTheme(flipTheme(useStore.getState().theme));
       } else if (mod && e.key === ',') {
         e.preventDefault();
-        setSettingsOpen(true);
+        useStore.getState().setSettingsOpen(true);
       } else if (e.key === 'Escape') {
-        if (settingsOpen) setSettingsOpen(false);
-        else if (bottomPanel !== 'none') setBottomPanel('none');
+        const s = useStore.getState();
+        if (s.settingsOpen) s.setSettingsOpen(false);
+        else if (s.bottomPanel !== 'none') s.setBottomPanel('none');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [refresh, theme, setTheme, setSettingsOpen, settingsOpen, bottomPanel, setBottomPanel]);
+  }, []);
 
   return (
     <ErrorBoundary>
       <div className="app">
-        <header className="toolbar">
-          <span className="repo-name-sm" title={repo?.path ?? ''}>
-            {repo ? `历史 — ${repo.name}` : '历史'}
-          </span>
-          <span className="tb-sep" />
-          <button
-            className="tb-btn"
-            disabled={busy !== null || !repo}
-            onClick={() => void refresh()}
-            title="F5"
-          >
-            <IconRefresh size={14} />
-            <span>刷新</span>
-          </button>
-          <button
-            className="tb-btn"
-            disabled={!repo}
-            onClick={() => setBottomPanel(bottomPanel === 'log' ? 'none' : 'log')}
-            title="每条 git 命令和它的输出"
-          >
-            <span>日志</span>
-          </button>
-          <span className="spacer" />
-          <button
-            className="tb-btn"
-            disabled={!repo}
-            onClick={() => setSettingsOpen(true)}
-            title="设置（Ctrl+,）"
-          >
-            <span>设置</span>
-          </button>
-          <button
-            className="tb-btn"
-            onClick={() => setTheme(flipTheme(theme))}
-            title={`主题：${THEME_LABEL[theme]}（点击切换，Ctrl+Shift+L）`}
-          >
-            {theme === 'light' ? (
-              <IconSun size={14} />
-            ) : theme === 'dark' ? (
-              <IconMoon size={14} />
-            ) : (
-              <IconAuto size={14} />
-            )}
-          </button>
-        </header>
+        <HistoryToolbar />
 
         {repo ? (
           <>
             <Banners sync={false} />
-            <main className="workspace" style={{ gridTemplateColumns: `260px 5px minmax(0, 1fr)` }}>
+
+            <main
+              className="workspace"
+              ref={hostRef}
+              style={{ gridTemplateColumns: `${leftW}px ${SPLIT_W}px minmax(0, 1fr)` }}
+            >
               <SidePanel />
-              <div className="vsplitter" />
+              <div
+                className="vsplitter"
+                onMouseDown={startDrag}
+                onDoubleClick={reset}
+                title="拖动调整左栏宽度 · 双击恢复默认"
+              />
               <CenterStack />
             </main>
+
             {bottomPanel === 'commit' && <CommitDialog />}
             {bottomPanel === 'log' && <CommandLog />}
           </>

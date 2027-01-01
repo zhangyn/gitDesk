@@ -47,8 +47,6 @@ export function CommitList() {
   const selectedSha = useStore((s) => s.selectedSha);
   const openCommit = useStore((s) => s.openCommit);
   const logQuery = useStore((s) => s.logQuery);
-  const setLogQuery = useStore((s) => s.setLogQuery);
-  const clearLogQuery = useStore((s) => s.clearLogQuery);
   const logLimit = useStore((s) => s.logLimit);
   const loadMoreLog = useStore((s) => s.loadMoreLog);
   const openDiffModal = useStore((s) => s.openDiffModal);
@@ -204,16 +202,7 @@ export function CommitList() {
     headOid,
   ]);
 
-  const [searchMode, setSearchMode] = useState<'message' | 'path'>('message');
-  const [searchText, setSearchText] = useState('');
-
-  // 输入防抖：停下 350ms 才真正打 git
-  useEffect(() => {
-    const current = logQuery && logQuery.mode === searchMode ? logQuery.text : '';
-    if (searchText.trim() === current) return;
-    const t = setTimeout(() => setLogQuery(searchMode, searchText), 350);
-    return () => clearTimeout(t);
-  }, [searchText, searchMode, logQuery, setLogQuery]);
+  // 搜索框在历史窗口的工具栏里（LogSearch），这里只认 store 里的 logQuery
 
   // hover 不进 React state：一旦进 state，鼠标扫过列表会触发整列 reconcile。
   // 存 ref + 直接重绘 canvas，DOM 行的高亮交给 CSS :hover。
@@ -451,36 +440,6 @@ export function CommitList() {
       <span className="count">{commits.length}</span>
       {hasMore && <span className="hint">还有更多</span>}
       {logQuery && <span className="badge badge-head">搜索结果</span>}
-      <span className="spacer" />
-      <div className="log-search">
-        <select
-          className="mini-select"
-          value={searchMode}
-          onChange={(e) => setSearchMode(e.target.value as 'message' | 'path')}
-          title="搜索目标"
-        >
-          <option value="message">说明</option>
-          <option value="path">文件</option>
-        </select>
-        <input
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          placeholder={searchMode === 'message' ? '搜提交说明…' : '搜文件路径…'}
-          spellCheck={false}
-        />
-        {(searchText || logQuery) && (
-          <button
-            className="icon-btn"
-            title="清除搜索"
-            onClick={() => {
-              setSearchText('');
-              clearLogQuery();
-            }}
-          >
-            ✕
-          </button>
-        )}
-      </div>
     </div>
   );
 

@@ -6,6 +6,7 @@ import { windowKind } from './app/windows';
 import { applyAppearance, loadAppearance } from './ui/appearance';
 import './styles.css';
 import './styles/workbench.css';
+import './styles/history.css';
 
 // 首帧之前就把字号/行高写进 CSS 变量，避免打开时先闪一下默认大小
 applyAppearance(loadAppearance());

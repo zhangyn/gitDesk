@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useStore } from './store';
 import { Toolbar } from './features/Toolbar';
 import { SidePanel } from './features/SidePanel';
@@ -19,18 +19,7 @@ import { ErrorBoundary } from './ui/ErrorBoundary';
 import { useDelayedBusy } from './ui/useDelayedBusy';
 import { flipTheme } from './ui/theme';
 import { openHistoryWindow } from './app/windows';
-
-const LEFT_KEY = 'gitdesk.leftWidth';
-const LEFT_MIN = 190;
-const LEFT_MAX = 620;
-/** 默认左栏宽度：分支名普遍较长，窄了会被截断 */
-const LEFT_DEFAULT = 300;
-const SPLIT_W = 5;
-
-function loadLeftWidth(): number {
-  const n = Number(localStorage.getItem(LEFT_KEY));
-  return Number.isFinite(n) && n >= LEFT_MIN && n <= LEFT_MAX ? n : LEFT_DEFAULT;
-}
+import { SPLIT_W, useLeftWidth } from './ui/useLeftWidth';
 
 export default function App() {
   const boot = useStore((s) => s.boot);
@@ -54,21 +43,16 @@ export default function App() {
   const cloneOpen = useStore((s) => s.cloneOpen);
   const setCloneOpen = useStore((s) => s.setCloneOpen);
 
-  const [leftW, setLeftW] = useState(loadLeftWidth);
-  const hostRef = useRef<HTMLElement | null>(null);
+  const {
+    leftW,
+    hostRef,
+    startDrag: startDragLeft,
+    reset: resetLeft,
+  } = useLeftWidth('gitdesk.leftWidth');
 
   useEffect(() => {
     void boot();
   }, [boot]);
-
-  // 左栏宽度持久化
-  useEffect(() => {
-    try {
-      localStorage.setItem(LEFT_KEY, String(Math.round(leftW)));
-    } catch {
-      /* 忽略 */
-    }
-  }, [leftW]);
 
   /**
    * 最后一次鼠标按下的坐标。
@@ -181,37 +165,6 @@ export default function App() {
     setCloneOpen,
   ]);
 
-  const startDragLeft = (e: React.MouseEvent) => {
-    e.preventDefault();
-    const host = hostRef.current;
-    if (!host) return;
-    const rect = host.getBoundingClientRect();
-    const startX = e.clientX;
-    const startW = leftW;
-    let latest = startW;
-
-    const onMove = (ev: MouseEvent) => {
-      const next = Math.max(
-        LEFT_MIN,
-        Math.min(LEFT_MAX, Math.min(rect.width * 0.6, startW + (ev.clientX - startX))),
-      );
-      latest = next;
-      setLeftW(next);
-    };
-    const stop = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', stop);
-      window.removeEventListener('blur', stop);
-      document.body.classList.remove('is-resizing-x');
-      setLeftW(latest);
-    };
-
-    document.body.classList.add('is-resizing-x');
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', stop);
-    window.addEventListener('blur', stop);
-  };
-
   return (
     <ErrorBoundary>
       <div className="app">
@@ -230,7 +183,7 @@ export default function App() {
               <div
                 className="vsplitter"
                 onMouseDown={startDragLeft}
-                onDoubleClick={() => setLeftW(LEFT_DEFAULT)}
+                onDoubleClick={resetLeft}
                 title="拖动调整左栏宽度 · 双击恢复默认"
               />
               <WorkbenchCenter />
