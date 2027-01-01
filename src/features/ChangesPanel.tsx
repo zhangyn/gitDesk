@@ -216,9 +216,15 @@ function CommitFileRow({ file }: { file: CommitFile }) {
   );
 }
 
-export function ChangesPanel() {
+/**
+ * 文件列表。variant='workbench'（主窗口）只有工作区页签和「对比」页签——
+ * 提交 / stash 页签是历史窗口的事。
+ */
+export function ChangesPanel({ variant = 'history' }: { variant?: 'history' | 'workbench' }) {
   const status = useStore((s) => s.status);
-  const commitTabs = useStore((s) => s.commitTabs);
+  const allTabs = useStore((s) => s.commitTabs);
+  const commitTabs =
+    variant === 'workbench' ? allTabs.filter((t) => t.kind === 'compare') : allTabs;
   const fileTab = useStore((s) => s.fileTab);
   const commitFiles = useStore((s) => s.commitFiles);
   const busy = useStore((s) => s.busy);
@@ -334,6 +340,24 @@ export function ChangesPanel() {
 
   const order = useMemo(() => entries.map((e) => e.path), [entries]);
 
+  // 勾选的文件里，哪些还能暂存（工作区有改动）、哪些还能取消暂存（暂存区有改动）
+  const pickedWorktree = useMemo(
+    () =>
+      pickedPaths.filter((p) => {
+        const e = status?.entries.find((x) => x.path === p);
+        return !!e && (e.kind === 'untracked' || e.worktree !== '.');
+      }),
+    [pickedPaths, status],
+  );
+  const pickedStaged = useMemo(
+    () =>
+      pickedPaths.filter((p) => {
+        const e = status?.entries.find((x) => x.path === p);
+        return !!e && e.kind !== 'untracked' && e.index !== '.';
+      }),
+    [pickedPaths, status],
+  );
+
   /** 键盘：↑↓ / j k 移动，Space 多选，Enter 放大，+/- 暂存或取消暂存选中项 */
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -440,24 +464,6 @@ export function ChangesPanel() {
 
         {isWorktree ? (
           <>
-            {pickedCount > 0 && (
-              <>
-                <span
-                  className="picked-count"
-                  title="已勾选的文件数（暂存/取消暂存/丢弃操作只作用于勾选项）"
-                >
-                  已选 {pickedCount} 个
-                </span>
-                <button
-                  className="link danger-link"
-                  disabled={busy !== null}
-                  onClick={() => void discardPicked()}
-                  title="丢弃勾选文件的工作区改动（未跟踪的删除；一次确认，批量执行）"
-                >
-                  丢弃勾选
-                </button>
-              </>
-            )}
             <span className="sort-group" title="文件排序：再点当前项可切换升/降序">
               {(
                 [
@@ -506,6 +512,39 @@ export function ChangesPanel() {
           <span className="hint">{activeTab ? `${commitFiles.length} 个文件` : ''}</span>
         )}
       </div>
+
+      {/* 勾选了文件才出现的一行：对「勾选项」的批量操作（标题行放不下，单独一行） */}
+      {isWorktree && pickedCount > 0 && (
+        <div className="picked-bar">
+          <span className="picked-count" title="已勾选的文件数（下面的操作只作用于勾选项）">
+            已选 {pickedCount} 个
+          </span>
+          <button
+            className="link"
+            disabled={busy !== null || pickedWorktree.length === 0}
+            onClick={() => void stagePicked()}
+            title={`暂存勾选的 ${pickedWorktree.length} 个文件（键盘 +）`}
+          >
+            暂存所选
+          </button>
+          <button
+            className="link"
+            disabled={busy !== null || pickedStaged.length === 0}
+            onClick={() => void unstagePicked()}
+            title={`取消暂存勾选的 ${pickedStaged.length} 个文件（键盘 -）`}
+          >
+            取消暂存所选
+          </button>
+          <button
+            className="link danger-link"
+            disabled={busy !== null}
+            onClick={() => void discardPicked()}
+            title="丢弃勾选文件的工作区改动（未跟踪的删除；一次确认，批量执行）"
+          >
+            丢弃勾选
+          </button>
+        </div>
+      )}
 
       {total + commitFiles.length > 8 && (
         <div className="changes-filter">

@@ -1,30 +1,24 @@
-import { useMemo, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { countEntries, useStore } from '../store';
 import { MenuItem, MenuSep, Popover } from '../ui/Popover';
 import { promptBox } from '../ui/dialog';
 import type { RefEntry } from '../types';
 import { THEME_LABEL, flipTheme } from '../ui/theme';
 import { CompareDialog } from './CompareDialog';
+import { BranchPickDialog } from './BranchPickDialog';
 import { openHistoryWindow } from '../app/windows';
 import {
   IconAuto,
   IconBranch,
-  IconMoon,
-  IconSun,
   IconChevron,
   IconCommit,
-  IconCompare,
   IconFolder,
   IconHistory,
-  IconLog,
-  IconMerge,
+  IconMoon,
   IconPull,
   IconPush,
-  IconRebase,
   IconRefresh,
-  IconStage,
-  IconStash,
-  IconUnstage,
+  IconSun,
 } from '../ui/icons';
 
 function TB({
@@ -58,6 +52,7 @@ function TB({
   );
 }
 
+/** 带搜索的分支列表（菜单里用）：点一条就 onPick */
 function BranchPicker({
   exclude,
   onPick,
@@ -74,12 +69,17 @@ function BranchPicker({
   const filtered = branches.filter((b) => b.name.toLowerCase().includes(q.toLowerCase()));
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  // 面板刚打开时把焦点放进搜索框，直接打字就能过滤
+  useEffect(() => {
+    const t = setTimeout(() => inputRef.current?.focus(), 0);
+    return () => clearTimeout(t);
+  }, []);
+
   return (
     <>
       <div className="menu-search">
         <input
           ref={inputRef}
-          autoFocus
           value={q}
           placeholder="搜索分支…"
           onChange={(e) => setQ(e.target.value)}
@@ -98,11 +98,23 @@ function BranchPicker({
   );
 }
 
+/** origin/feature-x → feature-x */
+function remoteToLocal(name: string): string {
+  const i = name.indexOf('/');
+  return i >= 0 ? name.slice(i + 1) : name;
+}
+
+/**
+ * 主窗口工具栏。只放工作区天天要用的：仓库、拉取、推送、提交、查看历史、更多；
+ * 右边是当前分支（点开切换/新建/重命名）、远程、刷新、主题。
+ * 提交历史、备份、Reflog 这些都在历史窗口里。
+ */
 export function Toolbar() {
   const repo = useStore((s) => s.repo);
   const status = useStore((s) => s.status);
   const busy = useStore((s) => s.busy);
   const remotes = useStore((s) => s.remotes);
+  const refs = useStore((s) => s.refs);
   const remote = useStore((s) => s.remote);
   const stashes = useStore((s) => s.stashes);
   const bottomPanel = useStore((s) => s.bottomPanel);
@@ -115,16 +127,37 @@ export function Toolbar() {
   const fetchOp = useStore((s) => s.fetchOp);
   const pullOp = useStore((s) => s.pullOp);
   const pushOp = useStore((s) => s.pushOp);
-  const mergeBranchOp = useStore((s) => s.mergeBranchOp);
-  const rebaseOntoOp = useStore((s) => s.rebaseOntoOp);
   const stashSaveOp = useStore((s) => s.stashSaveOp);
   const cleanUntrackedOp = useStore((s) => s.cleanUntrackedOp);
   const stashApplyOp = useStore((s) => s.stashApplyOp);
-  const stagePicked = useStore((s) => s.stagePicked);
-  const unstagePicked = useStore((s) => s.unstagePicked);
   const pickedPaths = useStore((s) => s.pickedPaths);
+  const switchBranchOp = useStore((s) => s.switchBranchOp);
+  const createBranchOp = useStore((s) => s.createBranchOp);
+  const renameBranchOp = useStore((s) => s.renameBranchOp);
+  const setUpstreamOp = useStore((s) => s.setUpstreamOp);
+  const unsetUpstreamOp = useStore((s) => s.unsetUpstreamOp);
+  const createTagOp = useStore((s) => s.createTagOp);
 
-  // 勾选的文件里，哪些还能暂存（工作区有改动）、哪些还能取消暂存（暂存区有改动）
+  const setBottomPanel = useStore((s) => s.setBottomPanel);
+  const setSettingsOpen = useStore((s) => s.setSettingsOpen);
+  const setCloneOpen = useStore((s) => s.setCloneOpen);
+  const theme = useStore((s) => s.theme);
+  const setTheme = useStore((s) => s.setTheme);
+
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [branchPick, setBranchPick] = useState<'merge' | 'rebase' | null>(null);
+
+  const counts = countEntries(status);
+  const branch = status?.branch.head ?? null;
+  const upstream = status?.branch.upstream ?? null;
+  const ahead = status?.branch.ahead ?? 0;
+  const behind = status?.branch.behind ?? 0;
+  const disabled = busy !== null;
+  const noRepo = !repo;
+  const hasRemote = remotes.length > 0;
+  const untrackedCount = (status?.entries ?? []).filter((e) => e.kind === 'untracked').length;
+
+  // 勾选的文件里哪些还能 stash（工作区有改动的）
   const pickedWorktree = useMemo(
     () =>
       pickedPaths.filter((p) => {
@@ -133,36 +166,6 @@ export function Toolbar() {
       }),
     [pickedPaths, status],
   );
-  const pickedStaged = useMemo(
-    () =>
-      pickedPaths.filter((p) => {
-        const e = status?.entries.find((x) => x.path === p);
-        return !!e && e.kind !== 'untracked' && e.index !== '.';
-      }),
-    [pickedPaths, status],
-  );
-  const setBottomPanel = useStore((s) => s.setBottomPanel);
-  const createTagOp = useStore((s) => s.createTagOp);
-  const logScope = useStore((s) => s.logScope);
-  const setLogScope = useStore((s) => s.setLogScope);
-  const centerLayout = useStore((s) => s.centerLayout);
-  const setCenterLayout = useStore((s) => s.setCenterLayout);
-  const setSettingsOpen = useStore((s) => s.setSettingsOpen);
-  const setCloneOpen = useStore((s) => s.setCloneOpen);
-  const theme = useStore((s) => s.theme);
-  const setTheme = useStore((s) => s.setTheme);
-  const [compareOpen, setCompareOpen] = useState(false);
-  /** 合并弹层里的 squash 开关：勾上后选分支执行 git merge --squash */
-  const [squash, setSquash] = useState(false);
-
-  const counts = countEntries(status);
-  const branch = status?.branch.head ?? null;
-  const ahead = status?.branch.ahead ?? 0;
-  const behind = status?.branch.behind ?? 0;
-  const disabled = busy !== null;
-  const noRepo = !repo;
-  const hasRemote = remotes.length > 0;
-  const untrackedCount = (status?.entries ?? []).filter((e) => e.kind === 'untracked').length;
 
   const newTag = async () => {
     const name = await promptBox({
@@ -189,8 +192,8 @@ export function Toolbar() {
     await stashSaveOp(message ?? '');
   };
 
-  /** 只 stash 左侧勾选的文件（git stash push -- <paths>），其余改动留在工作区 */
-  const stashPicked = async () => {
+  /** 只 stash 勾选的文件（git stash push -- <paths>），其余改动留在工作区 */
+  const stashPickedFiles = async () => {
     const message = await promptBox({
       title: `Stash ${pickedWorktree.length} 个文件`,
       label: '说明（可选）。只有勾选的文件进 stash，其余改动保留在工作区',
@@ -198,6 +201,33 @@ export function Toolbar() {
     });
     await stashSaveOp(message ?? '', pickedWorktree);
   };
+
+  const newBranch = async () => {
+    const name = await promptBox({
+      title: '新建分支',
+      label: '分支名（从当前 HEAD 分出，会立即切换过去）',
+      placeholder: 'feature/xxx',
+      okText: '创建',
+    });
+    if (name) await createBranchOp(name.trim());
+  };
+
+  const renameBranch = async () => {
+    if (!branch) return;
+    const nn = await promptBox({
+      title: `重命名分支 ${branch}`,
+      label: '新分支名',
+      initial: branch,
+      okText: '重命名',
+    });
+    if (nn && nn.trim() !== branch) await renameBranchOp(branch, nn.trim());
+  };
+
+  // 当前分支没有上游时，找同名的远程分支作为跟踪目标
+  const trackingTarget = useMemo(() => {
+    if (!branch || upstream) return null;
+    return refs.find((r) => r.kind === 'remote' && remoteToLocal(r.name) === branch)?.name ?? null;
+  }, [refs, branch, upstream]);
 
   return (
     <header className="toolbar">
@@ -278,130 +308,47 @@ export function Toolbar() {
         title="另开一个窗口看提交图（Ctrl+H）"
       />
 
-      <span className="tb-sep" />
-
-      <TB
-        icon={IconStage}
-        label="暂存"
-        disabled={disabled || pickedWorktree.length === 0}
-        onClick={() => void stagePicked()}
-        title={
-          pickedWorktree.length > 0
-            ? `暂存选中的 ${pickedWorktree.length} 个文件（Ctrl/Shift 多选）`
-            : '先在左侧勾选文件（Ctrl 点选多个 / Shift 连选），再点这里暂存；要暂存全部用列表右上角的「全部暂存」'
-        }
-      />
-      <TB
-        icon={IconUnstage}
-        label="取消暂存"
-        disabled={disabled || pickedStaged.length === 0}
-        onClick={() => void unstagePicked()}
-        title={
-          pickedStaged.length > 0
-            ? `取消暂存选中的 ${pickedStaged.length} 个文件`
-            : '先在左侧勾选要取消暂存的文件；要全部取消用列表右上角的「全部取消」'
-        }
-      />
-
-      <span className="tb-sep" />
-
-      <Popover
-        width={250}
-        trigger={<TB icon={IconMerge} label="合并" caret disabled={disabled || noRepo} />}
-      >
-        <div className="menu-title">合并到 {branch ?? '当前分支'}</div>
-        <label className="menu-check" title="git merge --squash：改动进暂存区，不产生合并提交">
-          <input type="checkbox" checked={squash} onChange={(e) => setSquash(e.target.checked)} />
-          Squash 合并（不建合并提交）
-        </label>
-        <BranchPicker exclude={branch} onPick={(n) => void mergeBranchOp(n, squash)} />
-      </Popover>
-
-      <Popover
-        width={250}
-        trigger={<TB icon={IconRebase} label="变基" caret disabled={disabled || noRepo} />}
-      >
-        <div className="menu-title">把 {branch ?? '当前分支'} 变基到</div>
-        <BranchPicker exclude={branch} onPick={(n) => void rebaseOntoOp(n)} />
-      </Popover>
-
-      <TB
-        icon={IconCompare}
-        label="对比"
-        onClick={() => setCompareOpen(true)}
-        disabled={disabled || noRepo}
-        title="对比两个版本（任意两个提交/分支之间）"
-      />
-
-      <span className="tb-sep" />
-
-      <Popover
-        width={230}
-        trigger={<TB icon={IconStash} label="Stash" caret disabled={disabled || noRepo} />}
-      >
-        <MenuItem onClick={() => void newStash()} disabled={counts.total === 0}>
-          保存 Stash
+      <Popover width={250} trigger={<TB label="更多" caret disabled={noRepo} />}>
+        <MenuItem onClick={() => setBranchPick('merge')} disabled={disabled}>
+          合并…
+        </MenuItem>
+        <MenuItem onClick={() => setBranchPick('rebase')} disabled={disabled}>
+          变基…
+        </MenuItem>
+        <MenuItem onClick={() => setCompareOpen(true)} disabled={disabled}>
+          对比两个版本…
+        </MenuItem>
+        <MenuSep />
+        <MenuItem onClick={() => void newStash()} disabled={disabled || counts.total === 0}>
+          保存 Stash…
         </MenuItem>
         <MenuItem
-          onClick={() => void stashPicked()}
-          disabled={pickedWorktree.length === 0}
+          onClick={() => void stashPickedFiles()}
+          disabled={disabled || pickedWorktree.length === 0}
           hint={pickedWorktree.length > 0 ? `${pickedWorktree.length} 个文件` : undefined}
-          title="只 stash 左侧勾选的文件，其余改动留在工作区"
+          title="只 stash 文件列表里勾选的文件，其余改动留在工作区"
         >
           Stash 勾选的文件
         </MenuItem>
         <MenuItem
+          onClick={() => void stashApplyOp(stashes[0].ref, true)}
+          disabled={disabled || stashes.length === 0}
+          hint={stashes.length > 0 ? stashes[0].ref : undefined}
+        >
+          Pop 最近一条 Stash
+        </MenuItem>
+        <MenuItem
           onClick={() => void cleanUntrackedOp()}
-          disabled={untrackedCount === 0}
+          disabled={disabled || untrackedCount === 0}
+          danger
           hint={untrackedCount > 0 ? `${untrackedCount} 个` : undefined}
           title="先列出将删除的未跟踪文件，确认后 git clean -fd"
         >
           清理未跟踪文件…
         </MenuItem>
         <MenuSep />
-        <MenuItem
-          onClick={() => void stashApplyOp(stashes[0].ref, true)}
-          disabled={stashes.length === 0}
-          hint={stashes.length > 0 ? stashes[0].ref : undefined}
-        >
-          Pop 最近一条
-        </MenuItem>
-      </Popover>
-
-      <Popover width={260} trigger={<TB label="更多" caret disabled={noRepo} />}>
         <MenuItem onClick={() => void newTag()}>新建标签…</MenuItem>
-        <MenuSep />
-        <div className="menu-title">提交历史范围</div>
-        <MenuItem
-          onClick={() => setLogScope('local')}
-          hint={logScope === 'local' ? '当前' : undefined}
-        >
-          本地分支 + HEAD
-        </MenuItem>
-        <MenuItem onClick={() => setLogScope('all')} hint={logScope === 'all' ? '当前' : undefined}>
-          全部（含远程分支）
-        </MenuItem>
-        <MenuSep />
-        <div className="menu-title">中区面板布局</div>
-        <MenuItem
-          onClick={() => setCenterLayout('graph-top')}
-          hint={centerLayout === 'graph-top' ? '当前' : undefined}
-        >
-          提交图在上（图 + 文件｜差异）
-        </MenuItem>
-        <MenuItem
-          onClick={() => setCenterLayout('graph-bottom')}
-          hint={centerLayout === 'graph-bottom' ? '当前' : undefined}
-        >
-          提交图在下（文件｜差异 + 图）
-        </MenuItem>
-        <MenuItem
-          onClick={() => setCenterLayout('stacked')}
-          hint={centerLayout === 'stacked' ? '当前' : undefined}
-        >
-          经典三行（文件 / 差异 / 图）
-        </MenuItem>
-        <MenuSep />
+        <MenuItem onClick={() => setBottomPanel('log')}>命令日志</MenuItem>
         <MenuItem onClick={() => setSettingsOpen(true)} hint="Ctrl+,">
           设置…
         </MenuItem>
@@ -409,15 +356,44 @@ export function Toolbar() {
 
       <span className="spacer" />
 
-      {branch && (
-        <span className="branch-pill" title={`当前分支 ${branch}`}>
-          <IconBranch size={12} />
-          <span className="branch-pill-name">{branch}</span>
-          {ahead > 0 && <span className="ab-ahead">&gt;{ahead}</span>}
-          {behind > 0 && <span className="ab-behind">&lt;{behind}</span>}
-        </span>
+      {branch ? (
+        <Popover
+          width={280}
+          align="right"
+          trigger={
+            <button
+              className="branch-pill tb-branch"
+              disabled={disabled}
+              title={`当前分支 ${branch}${upstream ? `\n上游：${upstream}` : '\n没有上游分支'}\n点击：切换 / 新建 / 重命名`}
+            >
+              <IconBranch size={12} />
+              <span className="branch-pill-name">{branch}</span>
+              {ahead > 0 && <span className="ab-ahead">&gt;{ahead}</span>}
+              {behind > 0 && <span className="ab-behind">&lt;{behind}</span>}
+              <IconChevron size={11} className="tb-caret" />
+            </button>
+          }
+        >
+          <MenuItem onClick={() => void newBranch()}>
+            <span className="pick-icon">+</span> 新建分支…
+          </MenuItem>
+          <MenuItem onClick={() => void renameBranch()}>重命名当前分支…</MenuItem>
+          {upstream ? (
+            <MenuItem onClick={() => void unsetUpstreamOp(branch)}>停止跟踪 {upstream}</MenuItem>
+          ) : (
+            trackingTarget && (
+              <MenuItem onClick={() => void setUpstreamOp(branch, trackingTarget)}>
+                跟踪上游 {trackingTarget}
+              </MenuItem>
+            )
+          )}
+          <MenuSep />
+          <div className="menu-title">切换到</div>
+          <BranchPicker exclude={branch} onPick={(n) => void switchBranchOp(n)} />
+        </Popover>
+      ) : (
+        repo && <span className="branch-pill detached">detached</span>
       )}
-      {!branch && repo && <span className="branch-pill detached">detached</span>}
 
       {remotes.length > 1 ? (
         <select
@@ -437,13 +413,6 @@ export function Toolbar() {
         <span className="remote-name">{hasRemote ? remote : '无 remote'}</span>
       )}
 
-      <TB
-        icon={IconLog}
-        label="日志"
-        active={bottomPanel === 'log'}
-        disabled={noRepo}
-        onClick={() => setBottomPanel('log')}
-      />
       <TB
         icon={IconRefresh}
         label="刷新"
@@ -466,6 +435,7 @@ export function Toolbar() {
       </button>
 
       <CompareDialog open={compareOpen} onClose={() => setCompareOpen(false)} />
+      {branchPick && <BranchPickDialog kind={branchPick} onClose={() => setBranchPick(null)} />}
     </header>
   );
 }

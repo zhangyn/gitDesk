@@ -46,8 +46,10 @@ export function windowKind(): WindowKind {
 export const EV_REPO = 'gitdesk://repo';
 /** 历史窗口启动时向主窗口要当前仓库；主窗口收到后回一条 EV_REPO */
 export const EV_NEED_REPO = 'gitdesk://need-repo';
-/** 主窗口请历史窗口选中某个提交（载荷 HistorySelectEvent） */
+/** 主窗口请历史窗口选中某个提交 / stash（载荷 HistorySelectEvent） */
 export const EV_HISTORY_SELECT = 'gitdesk://history-select';
+/** 历史窗口加载好仓库后广播；主窗口有排队中的「看这个提交」就趁现在发过去 */
+export const EV_HISTORY_READY = 'gitdesk://history-ready';
 /** 主题 / 外观设置变了，另一个窗口跟着走（载荷 SettingsEvent） */
 export const EV_SETTINGS = 'gitdesk://settings';
 
@@ -55,8 +57,10 @@ export interface RepoEvent {
   path: string | null;
 }
 
+/** 二选一：选中某个提交，或者打开某个 stash 的视图 */
 export interface HistorySelectEvent {
   sha?: string;
+  stash?: string;
 }
 
 export interface SettingsEvent {

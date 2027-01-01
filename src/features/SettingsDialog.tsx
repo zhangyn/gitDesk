@@ -1,4 +1,4 @@
-import { useStore, type CenterLayout, type Theme } from '../store';
+import { useStore, type Theme } from '../store';
 import { THEME_LABEL } from '../ui/theme';
 import {
   APPEARANCE_DEFAULT,
@@ -10,7 +10,7 @@ import {
 } from '../ui/appearance';
 
 /**
- * 设置弹窗：主题 / 外观（字号行距）/ 中区布局 / diff 展示 / 环境信息，
+ * 设置弹窗：主题 / 外观（字号行距）/ diff 展示 / 环境信息，
  * 加底部快捷键速查。改动即时生效。
  */
 export function SettingsDialog() {
@@ -18,8 +18,6 @@ export function SettingsDialog() {
   const setOpen = useStore((s) => s.setSettingsOpen);
   const theme = useStore((s) => s.theme);
   const setTheme = useStore((s) => s.setTheme);
-  const centerLayout = useStore((s) => s.centerLayout);
-  const setCenterLayout = useStore((s) => s.setCenterLayout);
   const diffFlags = useStore((s) => s.diffFlags);
   const setDiffFlag = useStore((s) => s.setDiffFlag);
   const wordDiff = useStore((s) => s.wordDiff);
@@ -112,29 +110,6 @@ export function SettingsDialog() {
             >
               恢复默认
             </button>
-          </div>
-        </div>
-
-        <div className="set-group">
-          <div className="set-title">中区面板布局</div>
-          <div className="set-row set-col">
-            {(
-              [
-                ['graph-top', '提交图在上（图 + 文件｜差异）'],
-                ['graph-bottom', '提交图在下（文件｜差异 + 图）'],
-                ['stacked', '经典三行（文件 / 差异 / 图）'],
-              ] as Array<[CenterLayout, string]>
-            ).map(([k, label]) => (
-              <label key={k} className="chk">
-                <input
-                  type="radio"
-                  name="centerLayout"
-                  checked={centerLayout === k}
-                  onChange={() => setCenterLayout(k)}
-                />
-                {label}
-              </label>
-            ))}
           </div>
         </div>
 

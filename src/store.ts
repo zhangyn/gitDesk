@@ -166,13 +166,17 @@ import {
 import { applyTheme, loadTheme, syncWindowTheme, watchSystemTheme } from './ui/theme';
 import { toast } from './stores/toast';
 import {
+  EV_HISTORY_READY,
+  EV_HISTORY_SELECT,
   EV_NEED_REPO,
   EV_REPO,
   EV_SETTINGS,
   broadcast,
   onBroadcast,
+  openHistoryWindow,
   setWindowTitle,
   windowKind,
+  type HistorySelectEvent,
   type RepoEvent,
   type SettingsEvent,
 } from './app/windows';
@@ -254,16 +258,6 @@ function loadDiffFlags(): DiffFlags {
 }
 
 /* ------------------------------------------------------- 中区面板布局 */
-
-/** 三种可选布局（工具栏「更多」菜单切换） */
-export type CenterLayout = 'graph-top' | 'graph-bottom' | 'stacked';
-
-const CENTER_LAYOUT_KEY = 'gitdesk.centerLayout';
-
-export function loadCenterLayout(): CenterLayout {
-  const v = localStorage.getItem(CENTER_LAYOUT_KEY);
-  return v === 'graph-top' || v === 'graph-bottom' || v === 'stacked' ? v : 'graph-top';
-}
 
 function errMsg(e: unknown): string {
   if (e instanceof Error) return e.message;
@@ -429,9 +423,6 @@ interface AppStore {
   /** 双击文件打开的大窗 diff */
   diffModal: boolean;
   theme: Theme;
-  /** 中区面板布局：图在上 / 图在下 / 经典三行（工具栏「更多」菜单切换） */
-  centerLayout: CenterLayout;
-  setCenterLayout: (l: CenterLayout) => void;
   /** Ctrl+P 快速切换面板（分支/提交混合搜索） */
   quickSwitch: boolean;
   setQuickSwitch: (v: boolean) => void;
@@ -624,6 +615,26 @@ let watchTimer: ReturnType<typeof setTimeout> | null = null;
 let lastBranchesAt = 0;
 /** 当前是主窗口还是历史窗口（见 app/windows.ts） */
 const KIND = windowKind();
+/**
+ * 主窗口里排队着要给历史窗口看的提交 / stash。
+ * 历史窗口刚开出来时还没挂上监听，直接发会丢；先存着，等它加载完仓库广播 EV_HISTORY_READY 再补发。
+ */
+let pendingHistorySelect: HistorySelectEvent | null = null;
+
+/**
+ * 主窗口没有提交图：想看某个提交 / stash 时转给历史窗口。
+ * 历史窗口没开就先开。事件先发一次（窗口已经开着时直接生效），同时排一下队：
+ * 窗口是新开的话，等它说「好了」再补发。几秒钟后清掉，免得下次开窗口时翻出旧账。
+ */
+async function sendToHistory(payload: HistorySelectEvent): Promise<void> {
+  const name = useStore.getState().repo?.name ?? '';
+  pendingHistorySelect = payload;
+  setTimeout(() => {
+    if (pendingHistorySelect === payload) pendingHistorySelect = null;
+  }, 4000);
+  await openHistoryWindow(`历史 — ${name}`);
+  await broadcast(EV_HISTORY_SELECT, payload);
+}
 
 /** 开始监听仓库：磁盘一变就让 UI 自己跟上，不用手动 F5 */
 async function startWatch(path: string): Promise<void> {
@@ -936,19 +947,9 @@ export const useStore = create<AppStore>()((set, get) => {
     ...EMPTY_REPO_STATE,
     bottomPanel: 'none',
     theme: loadTheme(),
-    centerLayout: loadCenterLayout(),
     quickSwitch: false,
     settingsOpen: false,
     cloneOpen: false,
-
-    setCenterLayout(l) {
-      set({ centerLayout: l });
-      try {
-        localStorage.setItem(CENTER_LAYOUT_KEY, l);
-      } catch {
-        /* 忽略配额错误 */
-      }
-    },
 
     setQuickSwitch(v) {
       set({ quickSwitch: v });
@@ -993,6 +994,13 @@ export const useStore = create<AppStore>()((set, get) => {
           EV_NEED_REPO,
           () => void broadcast(EV_REPO, { path: get().repo?.path ?? null }),
         );
+        // 历史窗口加载好了：有排队着的「看这个提交 / stash」现在补发
+        onBroadcast(EV_HISTORY_READY, () => {
+          if (!pendingHistorySelect) return;
+          const payload = pendingHistorySelect;
+          pendingHistorySelect = null;
+          void broadcast(EV_HISTORY_SELECT, payload);
+        });
       } else {
         // 历史窗口不自己挑仓库：主窗口开哪个就看哪个
         onBroadcast<RepoEvent>(EV_REPO, ({ path }) => {
@@ -1171,10 +1179,20 @@ export const useStore = create<AppStore>()((set, get) => {
             isBisecting(repo.path),
           ]);
         set({ status });
+        // 主窗口没有提交图，不拉日志（每次保存文件触发的刷新都少跑一次 git log）；
         // 搜索不受图过滤影响（找提交是全库找的）；只有常规日志按勾选裁剪
-        const commits = searchActive
-          ? await searchLog(repo.path, get().logLimit, search, get().logScope, get().graphPicked)
-          : await fetchLogSafe(repo.path, get().logLimit, get().logScope, get().graphPicked);
+        const commits =
+          KIND === 'workbench'
+            ? get().commits
+            : searchActive
+              ? await searchLog(
+                  repo.path,
+                  get().logLimit,
+                  search,
+                  get().logScope,
+                  get().graphPicked,
+                )
+              : await fetchLogSafe(repo.path, get().logLimit, get().logScope, get().graphPicked);
         const statText = stat.stdout.trim();
         const statFiles = /(\d+) file/.exec(statText);
         const statIns = /(\d+) insertion/.exec(statText);
@@ -1200,7 +1218,7 @@ export const useStore = create<AppStore>()((set, get) => {
           ongoing,
           remotes,
           remote,
-          graph: layoutGraph(commits),
+          graph: KIND === 'workbench' ? get().graph : layoutGraph(commits),
           // 二分结束后清掉横幅上的状态信息
           ...(bisecting ? {} : { bisectInfo: null }),
         });
@@ -1469,6 +1487,8 @@ export const useStore = create<AppStore>()((set, get) => {
     },
 
     async openCommit(sha) {
+      // 主窗口没有提交图：转到历史窗口去看
+      if (KIND === 'workbench') return sendToHistory({ sha });
       const commit = get().commits.find((c) => c.sha === sha);
       await activateTab({
         kind: 'commit',
@@ -1499,6 +1519,7 @@ export const useStore = create<AppStore>()((set, get) => {
     },
 
     async openStash(ref) {
+      if (KIND === 'workbench') return sendToHistory({ stash: ref });
       const entry = get().stashes.find((s) => s.ref === ref);
       await activateTab({
         kind: 'stash',

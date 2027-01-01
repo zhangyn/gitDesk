@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { useStore } from '../store';
 import { ChangesPanel } from './ChangesPanel';
 import { DetailPanel } from './DetailPanel';
 import { CommitList } from './CommitList';
@@ -56,14 +55,16 @@ interface DragSpec {
   persistFn: (next: number[]) => void;
 }
 
+/** 中区的三种排法（历史窗口用；主窗口有自己的工作区布局） */
+export type CenterLayout = 'graph-top' | 'graph-bottom' | 'stacked';
+
 /**
- * 中间区域，三种可选布局（工具栏「更多」菜单切换，各自比例独立持久化）：
- * - graph-top：提交图在上（整宽），下面一行「变更 | 差异」左右分列 —— 默认，对标 SmartGit Log Window
+ * 历史窗口的中间区域，三种排法（layout 由调用方定）：
+ * - graph-top：提交图在上（整宽），下面一行「文件 | 差异」左右分列 —— 默认
  * - graph-bottom：同上但上下翻转（文件|差异在上，图在下）
- * - stacked：经典三行——变更 / 差异 / 提交图
+ * - stacked：经典三行——文件 / 差异 / 提交图
  */
-export function CenterStack() {
-  const layout = useStore((s) => s.centerLayout);
+export function CenterStack({ layout = 'graph-top' }: { layout?: CenterLayout }) {
   const [vSizes, setVSizes] = useState(() => loadArr(V_KEY, 2, DEFAULT_V, MIN_V));
   const [hSizes, setHSizes] = useState(() => loadArr(H_KEY, 2, DEFAULT_H, MIN_H));
   const [sizes3, setSizes3] = useState(() => loadArr(S3_KEY, 3, DEFAULT_3, MIN_3));

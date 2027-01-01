@@ -78,7 +78,14 @@ function TrackBadge({ ahead, behind, gone }: { ahead: number; behind: number; go
   );
 }
 
-export function RefsPanel() {
+/**
+ * 左栏的引用列表。
+ * - workbench（主窗口）：分支 / 远程分支 / 标签 / Stash 四个分区默认展开，没有勾选框
+ *   （勾选框是给提交图裁剪分支用的，主窗口没有提交图）；备份、Reflog 不在这里。
+ * - history（历史窗口）：带勾选框，多出备份和 Reflog 两个分区。
+ */
+export function RefsPanel({ variant = 'history' }: { variant?: 'history' | 'workbench' }) {
+  const workbench = variant === 'workbench';
   const status = useStore((s) => s.status);
   const refs = useStore((s) => s.refs);
   const stashes = useStore((s) => s.stashes);
@@ -263,24 +270,32 @@ export function RefsPanel() {
       )}
       <Section
         title="本地分支"
-        tip="勾选框控制该分支是否参与上方提交图：取消勾选后，这条分支独有的提交从图里消失、泳道收起；已合并进其他分支的提交仍会显示（通过别的分支仍可达）。用来在多分支仓库里收起不关心的开发线。当前分支始终显示。双击分支切换检出。"
+        tip={
+          workbench
+            ? '双击切换到该分支；右键有重命名、上游、对比、删除'
+            : '勾选框控制该分支是否参与上方提交图：取消勾选后，这条分支独有的提交从图里消失、泳道收起；已合并进其他分支的提交仍会显示（通过别的分支仍可达）。用来在多分支仓库里收起不关心的开发线。当前分支始终显示。双击分支切换检出。'
+        }
         count={branches.length}
         action={
           <span className="ref-bulk">
-            <button
-              className="mini-text"
-              title="所有分支都参与提交图"
-              onClick={() => void showAllGraphRefs()}
-            >
-              全部
-            </button>
-            <button
-              className="mini-text"
-              title="只让当前分支参与提交图（默认）"
-              onClick={() => void showOnlyCurrentGraphRef()}
-            >
-              当前
-            </button>
+            {!workbench && (
+              <>
+                <button
+                  className="mini-text"
+                  title="所有分支都参与提交图"
+                  onClick={() => void showAllGraphRefs()}
+                >
+                  全部
+                </button>
+                <button
+                  className="mini-text"
+                  title="只让当前分支参与提交图（默认）"
+                  onClick={() => void showOnlyCurrentGraphRef()}
+                >
+                  当前
+                </button>
+              </>
+            )}
             <button className="icon-btn" title="新建分支" onClick={() => void newBranch()}>
               +
             </button>
@@ -296,20 +311,22 @@ export function RefsPanel() {
               className={`ref-row${current ? ' is-current' : ''}`}
               title={`${b.name}${b.upstream ? `\n上游：${b.upstream}` : '\n没有上游分支'}\n双击切换到该分支`}
             >
-              <input
-                type="checkbox"
-                className="ref-check"
-                checked={checked}
-                disabled={current}
-                title={
-                  current
-                    ? '当前分支始终参与提交图'
-                    : checked
-                      ? '参与提交图（取消勾选可收起这条开发线）'
-                      : '未参与提交图（勾选把它加进图里）'
-                }
-                onChange={() => void toggleGraphRef(b.fullName)}
-              />
+              {!workbench && (
+                <input
+                  type="checkbox"
+                  className="ref-check"
+                  checked={checked}
+                  disabled={current}
+                  title={
+                    current
+                      ? '当前分支始终参与提交图'
+                      : checked
+                        ? '参与提交图（取消勾选可收起这条开发线）'
+                        : '未参与提交图（勾选把它加进图里）'
+                  }
+                  onChange={() => void toggleGraphRef(b.fullName)}
+                />
+              )}
               <button
                 className="ref-main"
                 onDoubleClick={() => void switchBranchOp(b.name)}
@@ -355,9 +372,13 @@ export function RefsPanel() {
 
       <Section
         title="远程分支"
-        tip="勾选框控制该远程分支是否参与提交图。双击检出为本地分支。"
+        tip={
+          workbench
+            ? '双击检出为本地分支'
+            : '勾选框控制该远程分支是否参与提交图。双击检出为本地分支。'
+        }
         count={remotes.length}
-        defaultOpen={false}
+        defaultOpen={workbench}
       >
         {remotes.length === 0 && <div className="empty-hint small">无</div>}
         {remotes.map((r) => (
@@ -375,17 +396,19 @@ export function RefsPanel() {
               if (local) await createTrackingBranchOp(local.trim(), r.name);
             }}
           >
-            <input
-              type="checkbox"
-              className="ref-check"
-              checked={inGraph(r.fullName)}
-              title={
-                inGraph(r.fullName)
-                  ? '参与提交图（取消勾选可收起这条远程开发线）'
-                  : '未参与提交图（勾选把它加进图里）'
-              }
-              onChange={() => void toggleGraphRef(r.fullName)}
-            />
+            {!workbench && (
+              <input
+                type="checkbox"
+                className="ref-check"
+                checked={inGraph(r.fullName)}
+                title={
+                  inGraph(r.fullName)
+                    ? '参与提交图（取消勾选可收起这条远程开发线）'
+                    : '未参与提交图（勾选把它加进图里）'
+                }
+                onChange={() => void toggleGraphRef(r.fullName)}
+              />
+            )}
             <span className="dot dot-remote" />
             <span className="ref-name">{r.name}</span>
             <span className="row-actions">
@@ -419,7 +442,7 @@ export function RefsPanel() {
       <Section
         title="标签"
         count={tags.length}
-        defaultOpen={false}
+        defaultOpen={workbench}
         action={
           <button className="icon-btn" title="新建标签" onClick={() => void newTag()}>
             +
@@ -428,9 +451,11 @@ export function RefsPanel() {
       >
         {tags.length === 0 && <div className="empty-hint small">无</div>}
         {tags.map((t) => (
-          <div key={t.name} className="ref-row" title={t.sha}>
+          <div key={t.name} className="ref-row" title={`${t.name}\n单击在提交历史里查看这个提交`}>
             <span className="dot dot-tag" />
-            <span className="ref-name">{t.name}</span>
+            <button className="ref-name ref-link" onClick={() => void openCommit(t.sha)}>
+              {t.name}
+            </button>
             <span className="row-actions">
               <button
                 className="icon-btn danger"
@@ -447,7 +472,8 @@ export function RefsPanel() {
       <Section
         title="Stash"
         count={shownStashes.length}
-        defaultOpen={false}
+        defaultOpen={workbench}
+        tip={workbench ? '单击查看内容（在提交历史窗口里）· 双击 Pop' : undefined}
         action={
           <button className="icon-btn" title="保存 stash" onClick={() => void newStash()}>
             +
@@ -497,55 +523,59 @@ export function RefsPanel() {
         ))}
       </Section>
 
-      <Section title="备份" count={backups.length} defaultOpen={false}>
-        {backups.length === 0 && (
-          <div className="empty-hint small">丢弃/恢复类操作前会自动快照</div>
-        )}
-        {backups.map((b) => (
-          <div key={b.ref} className="ref-row" title={`${b.ref}\n${b.sha}`}>
-            <span className="dot dot-backup" />
-            <span className="ref-name mono">{b.ref.replace('refs/gitdesk/backups/', '')}</span>
-            <span className="row-actions">
+      {!workbench && (
+        <>
+          <Section title="备份" count={backups.length} defaultOpen={false}>
+            {backups.length === 0 && (
+              <div className="empty-hint small">丢弃/恢复类操作前会自动快照</div>
+            )}
+            {backups.map((b) => (
+              <div key={b.ref} className="ref-row" title={`${b.ref}\n${b.sha}`}>
+                <span className="dot dot-backup" />
+                <span className="ref-name mono">{b.ref.replace('refs/gitdesk/backups/', '')}</span>
+                <span className="row-actions">
+                  <button
+                    className="icon-btn"
+                    title="恢复这份备份"
+                    onClick={() => void restoreBackupOp(b.sha)}
+                  >
+                    ↩
+                  </button>
+                </span>
+              </div>
+            ))}
+          </Section>
+
+          <Section
+            title="Reflog"
+            count={reflog.length}
+            defaultOpen={false}
+            onOpen={() => {
+              if (reflog.length === 0) void loadReflog();
+            }}
+            action={
               <button
                 className="icon-btn"
-                title="恢复这份备份"
-                onClick={() => void restoreBackupOp(b.sha)}
+                title="重新读取 HEAD 移动记录"
+                onClick={() => void loadReflog()}
               >
-                ↩
+                ↻
               </button>
-            </span>
-          </div>
-        ))}
-      </Section>
-
-      <Section
-        title="Reflog"
-        count={reflog.length}
-        defaultOpen={false}
-        onOpen={() => {
-          if (reflog.length === 0) void loadReflog();
-        }}
-        action={
-          <button
-            className="icon-btn"
-            title="重新读取 HEAD 移动记录"
-            onClick={() => void loadReflog()}
+            }
           >
-            ↻
-          </button>
-        }
-      >
-        {reflog.length === 0 && <div className="empty-hint small">还没有记录；点 ↻ 读取</div>}
-        {reflog.map((e, i) => (
-          <div key={i} className="ref-row" title={`${e.message}\n${e.sha}\n单击查看这个提交`}>
-            <button className="ref-main" onClick={() => void openCommit(e.sha)}>
-              <span className="dot dot-backup" />
-              <span className="ref-name">{e.message}</span>
-              <span className="stash-ref mono">{e.sha.slice(0, 7)}</span>
-            </button>
-          </div>
-        ))}
-      </Section>
+            {reflog.length === 0 && <div className="empty-hint small">还没有记录；点 ↻ 读取</div>}
+            {reflog.map((e, i) => (
+              <div key={i} className="ref-row" title={`${e.message}\n${e.sha}\n单击查看这个提交`}>
+                <button className="ref-main" onClick={() => void openCommit(e.sha)}>
+                  <span className="dot dot-backup" />
+                  <span className="ref-name">{e.message}</span>
+                  <span className="stash-ref mono">{e.sha.slice(0, 7)}</span>
+                </button>
+              </div>
+            ))}
+          </Section>
+        </>
+      )}
 
       {branchCtx && (
         <ContextMenu

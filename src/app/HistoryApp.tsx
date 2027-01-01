@@ -15,7 +15,13 @@ import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { useDelayedBusy } from '../ui/useDelayedBusy';
 import { THEME_LABEL, flipTheme } from '../ui/theme';
 import { IconAuto, IconMoon, IconRefresh, IconSun } from '../ui/icons';
-import { EV_HISTORY_SELECT, onBroadcast, type HistorySelectEvent } from './windows';
+import {
+  EV_HISTORY_READY,
+  EV_HISTORY_SELECT,
+  broadcast,
+  onBroadcast,
+  type HistorySelectEvent,
+} from './windows';
 
 /**
  * 历史窗口：只放提交图、选中提交的文件和差异。
@@ -27,6 +33,7 @@ import { EV_HISTORY_SELECT, onBroadcast, type HistorySelectEvent } from './windo
 export function HistoryApp() {
   const boot = useStore((s) => s.boot);
   const repo = useStore((s) => s.repo);
+  const repoPath = useStore((s) => s.repo?.path ?? null);
   const error = useStore((s) => s.error);
   const clearError = useStore((s) => s.clearError);
   const busy = useStore((s) => s.busy);
@@ -35,6 +42,7 @@ export function HistoryApp() {
   const setBottomPanel = useStore((s) => s.setBottomPanel);
   const refresh = useStore((s) => s.refresh);
   const openCommit = useStore((s) => s.openCommit);
+  const openStash = useStore((s) => s.openStash);
   const theme = useStore((s) => s.theme);
   const setTheme = useStore((s) => s.setTheme);
   const settingsOpen = useStore((s) => s.settingsOpen);
@@ -44,14 +52,20 @@ export function HistoryApp() {
     void boot();
   }, [boot]);
 
-  // 主窗口说「看这个提交」（比如从 Blame 点过来）
+  // 主窗口说「看这个提交 / stash」（Blame 点过来、左栏点标签或 Stash）
   useEffect(
     () =>
-      onBroadcast<HistorySelectEvent>(EV_HISTORY_SELECT, ({ sha }) => {
+      onBroadcast<HistorySelectEvent>(EV_HISTORY_SELECT, ({ sha, stash }) => {
         if (sha) void openCommit(sha);
+        else if (stash) void openStash(stash);
       }),
-    [openCommit],
+    [openCommit, openStash],
   );
+
+  // 仓库就绪（首屏刷新也完成了）：告诉主窗口一声，它有排队着的「看这个提交」就趁现在发
+  useEffect(() => {
+    if (repoPath) void broadcast(EV_HISTORY_READY);
+  }, [repoPath]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

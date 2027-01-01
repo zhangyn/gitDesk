@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+
+/** 面板里的菜单项点完就收起面板（不收的话菜单会一直盖在页面上） */
+const ClosePopover = createContext<(() => void) | null>(null);
 
 /**
  * 下拉面板：Portal 渲染到 body + fixed 定位。
@@ -83,7 +86,7 @@ export function Popover({
               style={{ position: 'fixed', top: pos.top, left: pos.left, width }}
               onMouseDown={(e) => e.stopPropagation()}
             >
-              {children}
+              <ClosePopover.Provider value={() => setOpen(false)}>{children}</ClosePopover.Provider>
             </div>
           </>,
           document.body,
@@ -107,11 +110,15 @@ export function MenuItem({
   hint?: string;
   title?: string;
 }) {
+  const close = useContext(ClosePopover);
   return (
     <button
       className={`menu-item${danger ? ' danger' : ''}`}
       disabled={disabled}
-      onClick={onClick}
+      onClick={() => {
+        onClick?.();
+        close?.();
+      }}
       title={title}
     >
       <span className="menu-label">{children}</span>

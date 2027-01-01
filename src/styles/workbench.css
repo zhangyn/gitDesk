@@ -1,0 +1,141 @@
+/* ============================== 主窗口（工作区） ==============================
+ * 主窗口自己的那一小部分样式：主区布局、工具栏右侧的分支菜单、合并/变基的分支选择弹窗。
+ * 通用样式（工具栏按钮、面板头、左栏行、弹窗）都在 styles.css 里。
+ */
+
+/* 主区：改动文件列表 | 分隔条 | 差异 */
+.workbench-center {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ---------- 工具栏右侧：当前分支（点开是切换 / 新建 / 重命名的菜单） ---------- */
+
+button.branch-pill.tb-branch {
+  cursor: pointer;
+  max-width: 240px;
+  padding: 3px 9px;
+  font: inherit;
+  font-size: calc(var(--fs-base) * 0.9286);
+  font-weight: 600;
+}
+
+.tb-branch:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--hover-2);
+}
+
+.tb-branch:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.tb-branch .tb-caret {
+  flex: 0 0 auto;
+  color: var(--dim-2);
+}
+
+/* 菜单项里的「+」等小图标 */
+.pick-icon {
+  display: inline-block;
+  width: 14px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* 左栏里可以点的名字（标签：点了去提交历史里看） */
+.ref-name.ref-link {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.ref-name.ref-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* ---------- 文件列表：勾选了文件时出现的一行批量操作 ---------- */
+
+.picked-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-panel);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.picked-bar .picked-count {
+  margin-right: 2px;
+}
+
+/* ---------- 合并 / 变基：选分支的弹窗 ---------- */
+
+.branch-pick {
+  width: min(460px, calc(100vw - 48px));
+}
+
+.branch-pick .cd-head {
+  margin-bottom: 8px;
+}
+
+.branch-pick .pick-search {
+  margin-bottom: 6px;
+}
+
+.pick-list {
+  max-height: min(340px, 50vh);
+  overflow-y: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  padding: 3px;
+}
+
+.pick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 5px;
+  border: 0;
+  background: none;
+  color: var(--fg-dim);
+  text-align: left;
+  font: inherit;
+  font-size: var(--fs-base);
+  cursor: pointer;
+}
+
+.pick-row svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.pick-row.is-on {
+  background: var(--hover-2);
+  color: var(--fg);
+}
+
+.pick-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pick-option {
+  margin-top: 10px;
+  font-size: calc(var(--fs-base) * 0.9286);
+}

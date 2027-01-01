@@ -1,11 +1,12 @@
 /**
- * 主窗口（工作区）的核心流程，在现有界面上先跑通。
- * 这些用例验证的是「软件能干活的底线」，第 3 步重做主窗口时它们必须一直绿。
+ * 主窗口（工作区）的核心流程。
+ * 这些用例验证的是「软件能干活的底线」，界面再怎么改它们都必须一直绿。
  */
 import {
   commitViaDialog,
   expect,
   gitCommands,
+  openHistory,
   openWorkbench,
   settle,
   stageAll,
@@ -13,21 +14,33 @@ import {
   useUnifiedDiff,
 } from './fixtures';
 
-test('打开仓库：仓库名、当前分支、提交历史、干净的工作区', async ({ page, repo }) => {
+test('打开仓库：只显示工作区（没有提交图），左栏四个分区默认展开', async ({ page, repo }) => {
   await openWorkbench(page, repo);
 
   await expect(page.locator('.repo-switch')).toContainText('repo');
   await expect(page.locator('.branch-pill')).toContainText('main');
-  // 左栏列出两个本地分支，main 是当前分支
+
+  // 主区只有「改动文件 | 差异」，没有提交图
+  await expect(page.locator('.commit-row, .commit-canvas')).toHaveCount(0);
+  await expect(page.getByText('工作区干净')).toBeVisible();
+  await expect(page.getByText('选择左侧的文件查看差异')).toBeVisible();
+
+  // 本地分支：两个分支都在，main 是当前分支
   await expect(page.locator('.ref-name').filter({ hasText: /^main$/ })).toBeVisible();
   await expect(page.locator('.ref-name').filter({ hasText: /^feature$/ })).toBeVisible();
   await expect(page.locator('.ref-row.is-current .ref-name')).toHaveText('main');
-  // 提交历史按时间倒序
-  const subjects = page.locator('.commit-row .subject');
-  await expect(subjects).toHaveCount(3);
-  await expect(subjects.nth(0)).toHaveAttribute('title', 'c3: 补充说明');
-  await expect(subjects.nth(2)).toHaveAttribute('title', 'c1: 项目骨架');
-  await expect(page.getByText('工作区干净')).toBeVisible();
+  // 远程分支、标签、Stash 默认展开：不用点就能看到里面的内容（或「无」）
+  await expect(page.locator('.ref-name', { hasText: 'origin/feature' })).toBeVisible();
+  await expect(page.locator('.ref-name', { hasText: 'origin/main' })).toBeVisible();
+  await expect(page.locator('.section', { hasText: '标签' }).locator('.empty-hint')).toBeVisible();
+  await expect(page.locator('.section', { hasText: 'Stash' }).locator('.empty-hint')).toBeVisible();
+  // 勾选框是提交图裁剪分支用的，主窗口没有提交图，也就没有勾选框；备份/Reflog 在历史窗口
+  await expect(page.locator('.ref-check')).toHaveCount(0);
+  await expect(page.getByText('备份', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Reflog', { exact: true })).toHaveCount(0);
+  // 工具栏：天天用的几个，加上「更多」
+  const labels = await page.locator('.toolbar .tb-btn > span').allTextContents();
+  expect(labels).toEqual(['拉取', '推送', '提交', '查看历史', '更多', '刷新']);
 });
 
 test('改动文件出现在列表里，点开能看到差异', async ({ page, repo }) => {
@@ -68,12 +81,13 @@ test('全部暂存并提交：Ctrl+K 写说明，Ctrl+Enter 提交', async ({ pa
   await commitViaDialog(page, 'e2e: 添加许可证说明');
   expect(repo.git('log', '-1', '--format=%s')).toBe('e2e: 添加许可证说明');
   expect(repo.git('show', '--stat', '--format=', 'HEAD').includes('docs/new.md')).toBe(true);
-  // 新提交出现在历史最上面
-  await expect(page.locator('.commit-row .subject').first()).toHaveAttribute(
+  expect(gitCommands(e2e)).toContain('commit');
+  // 主窗口自己不显示提交；打开历史窗口能看到新提交在最上面
+  const history = await openHistory(page, repo);
+  await expect(history.locator('.commit-row .subject').first()).toHaveAttribute(
     'title',
     'e2e: 添加许可证说明',
   );
-  expect(gitCommands(e2e)).toContain('commit');
 });
 
 test('带着新增文件切分支：不弹确认框，文件跟着走，不留 stash', async ({ page, repo, e2e }) => {

@@ -3,7 +3,7 @@ import { useStore } from './store';
 import { Toolbar } from './features/Toolbar';
 import { SidePanel } from './features/SidePanel';
 import { ProjectList } from './features/ProjectList';
-import { CenterStack } from './features/CenterStack';
+import { WorkbenchCenter } from './features/WorkbenchCenter';
 import { Banners } from './features/Banners';
 import { CommitDialog } from './features/CommitDialog';
 import { CommandLog } from './features/CommandLog';
@@ -233,7 +233,7 @@ export default function App() {
                 onDoubleClick={() => setLeftW(LEFT_DEFAULT)}
                 title="拖动调整左栏宽度 · 双击恢复默认"
               />
-              <CenterStack />
+              <WorkbenchCenter />
             </main>
 
             {bottomPanel === 'commit' && <CommitDialog />}
