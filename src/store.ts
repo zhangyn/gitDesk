@@ -145,6 +145,14 @@ import {
   type FileSort,
   type FileSortMode,
 } from './git/fileSort';
+import {
+  blockedByUntrackedMessage,
+  planAfterSwitchAttempt,
+  restoreFailedMessage,
+  stashConfirmBody,
+  stashCreated,
+  type GitLikeResult,
+} from './git/switchPolicy';
 import { layoutGraph, type GraphRow } from './features/graph/layout';
 import { buildSelectedPatch } from './patch/build';
 import { confirmBox, promptBox } from './ui/dialog';
@@ -251,6 +259,9 @@ function errMsg(e: unknown): string {
   if (typeof e === 'string') return e;
   return String(e);
 }
+
+/** 用户在操作中途的确认框里点了取消：不算错误，不弹红条 */
+class OpCancelled extends Error {}
 
 /** bisect 的命令输出往往很长（含完整提交信息），横幅上只放一小段 */
 function capBisectInfo(s: string, max = 400): string {
@@ -676,12 +687,77 @@ export const useStore = create<AppStore>()((set, get) => {
       toast(`${label} — 完成`);
       return true;
     } catch (e) {
-      set({ error: errMsg(e) });
+      if (!(e instanceof OpCancelled)) {
+        set({ error: errMsg(e) });
+        // 失败的写操作可能已经改了一半（比如分支切过去了、但后面的步骤失败）。
+        // 监听在整个操作期间是静默的，不主动重读的话界面会停在旧状态，
+        // 看起来就像「没切成、文件不见了」。拣选/合并遇到冲突时早就是这么做的，这里对所有写操作兜底。
+        await get().refresh({ force: true });
+      }
       return false;
     } finally {
       endWriteWindow();
       set({ busy: null });
     }
+  }
+
+  /**
+   * 切换分支的统一流程（切本地分支、检出远程分支共用）。
+   *
+   * 先直接切：git 会带着未跟踪的新文件和不相干的本地改动一起走，不用打扰用户。
+   * 只有 git 明确拒绝时才处理，原因和对策都在 git/switchPolicy.ts 里：
+   * - 本地改动会被覆盖 → 问一句，同意才 stash（含未跟踪）→ 切换 → pop
+   * - 未跟踪的新文件会被目标分支的同名文件覆盖 → 不自动处理，说清楚是哪个文件挡住了
+   */
+  async function checkoutWithGuard(
+    label: string,
+    attempt: () => Promise<GitLikeResult>,
+  ): Promise<void> {
+    await mutate(label, false, async () => {
+      const path = getRepoPath();
+      const plan = planAfterSwitchAttempt(await attempt());
+      if (plan.kind === 'done') return;
+      if (plan.kind === 'error') throw new Error(plan.detail);
+      if (plan.kind === 'blocked') throw new Error(blockedByUntrackedMessage(plan.files, ''));
+
+      const ok = await confirmBox({
+        title: `${label}？`,
+        body: stashConfirmBody(plan.files, ''),
+        okText: '暂存并切换',
+      });
+      if (!ok) throw new OpCancelled();
+
+      const st = await saveStash(path, `${label}前自动保存`);
+      if (st.code !== 0) {
+        throw new Error(st.stderr.trim() || st.stdout.trim() || '自动 stash 失败，没有切换');
+      }
+      // git 刚拒绝过，理论上一定有东西可存；万一没有，后面就不能去 pop 别的 stash
+      const stashed = stashCreated(st);
+
+      const sw = await attempt();
+      if (sw.code !== 0) {
+        // 切换失败要把 stash 还回来，不然用户的改动"消失"了
+        if (stashed) {
+          const back = await applyStash(path, 'stash@{0}', true);
+          if (back.code !== 0) {
+            throw new Error(
+              `${sw.stderr.trim() || '切换失败'}\n\n你的改动没有丢，还在 stash@{0} 里（自动恢复失败：${back.stderr.trim() || back.stdout.trim()}）`,
+            );
+          }
+        }
+        throw new Error(`${sw.stderr.trim() || '切换失败'}（改动已恢复到工作区）`);
+      }
+      if (!stashed) return;
+
+      // pop：放得回就顺便把这条 stash 丢掉，不再像以前那样每切一次留一条；
+      // 有冲突时 git 自己会保留 stash，这里只负责把情况说清楚
+      const back = await applyStash(path, 'stash@{0}', true);
+      if (back.code !== 0) {
+        throw new Error(
+          restoreFailedMessage('stash@{0}', back.stderr.trim() || back.stdout.trim()),
+        );
+      }
+    });
   }
 
   /** 刷新数据并尽量保持当前 diff 视角 */
@@ -1980,51 +2056,16 @@ export const useStore = create<AppStore>()((set, get) => {
       });
     },
 
-    /**
-     * 切换分支。工作区脏时 git 会拒绝——先确认，用户同意则走
-     * stash → 切换 → pop 三连（SmartGit 的引导行为），失败自动回滚 stash。
-     */
     async switchBranchOp(name) {
-      const status = get().status;
-      const dirty = (status?.entries.length ?? 0) > 0;
-      if (dirty) {
-        const ok = await confirmBox({
-          title: `切换到 ${name}？`,
-          body: '工作区还有未提交的改动。将自动：stash 保存 → 切换 → 应用回改动。\n若切回后想恢复，可随时对原分支重复同样操作。',
-          okText: '保存改动并切换',
-        });
-        if (!ok) return;
-      }
-      await mutate(`切换到 ${name}`, false, async () => {
-        if (dirty) {
-          const st = await saveStash(getRepoPath(), `切换前自动备份 → ${name}`);
-          if (st.code !== 0) {
-            throw new Error(st.stderr.trim() || '自动 stash 失败，未切换分支');
-          }
-          const sw = await switchBranch(getRepoPath(), name);
-          if (sw.code !== 0) {
-            // 切换失败要把 stash 还回来，不然用户的改动"消失"了
-            await applyStash(getRepoPath(), 'stash@{0}', true);
-            throw new Error(sw.stderr.trim() || '切换分支失败（改动已恢复到工作区）');
-          }
-          const back = await applyStash(getRepoPath(), 'stash@{0}', false);
-          if (back.code !== 0) {
-            throw new Error(
-              `已切换到 ${name}，但改动还在 stash@{0} 里（可能有冲突）：${back.stderr.trim()}`,
-            );
-          }
-          return;
-        }
-        const res = await switchBranch(getRepoPath(), name);
-        if (res.code !== 0) throw new Error(res.stderr.trim() || '切换分支失败');
-      });
+      // 双击当前分支不该走这套流程
+      if (get().status?.branch.head === name) return;
+      await checkoutWithGuard(`切换到 ${name}`, () => switchBranch(getRepoPath(), name));
     },
 
     async createTrackingBranchOp(localName, remoteRef) {
-      await mutate(`检出 ${localName}`, false, async () => {
-        const res = await createTrackingBranch(getRepoPath(), localName, remoteRef);
-        if (res.code !== 0) throw new Error(res.stderr.trim() || '创建跟踪分支失败');
-      });
+      await checkoutWithGuard(`检出 ${localName}`, () =>
+        createTrackingBranch(getRepoPath(), localName, remoteRef),
+      );
     },
 
     async deleteBranchOp(name) {
