@@ -140,7 +140,10 @@ src/
   patch/build.ts       把「选中若干行」重建为可 apply 的 patch（行级暂存的核心）
   conflict/parse.ts    冲突标记解析与逐块合成
   features/graph/      泳道布局算法 + Canvas 绘制
-  features/*.tsx       Toolbar / SidePanel / CenterStack / CommitList / DetailPanel / DiffView / ...
+  app/                 两个窗口的入口：App（主窗口 = 工作区）/ HistoryApp（历史窗口）
+  features/*.tsx       Toolbar / HistoryToolbar / SidePanel / ChangesPanel / CommitList / DetailPanel / DiffView / ...
+  styles/*.css         按区域分文件：base / toolbar / sidebar / files / commits / diff / conflict / blame /
+                       panels / welcome / controls / modal / themes，以及两个窗口各自的 workbench / history
   store.ts             仓库数据 + 异步动作（zustand）
 src-tauri/src/
   git_cmd.rs           spawn + 超时 + taskkill + git 探测（不含 Git 语义）
@@ -164,17 +167,19 @@ docs/
 不依赖 Rust、不依赖网络，用**真实 git 造场景**跑端到端断言：
 
 ```bash
-npm run verify     # 154/154
+npm run verify     # 331/331
 ```
 
 | 脚本 | 项数 | 覆盖 |
 | --- | --- | --- |
 | `verify-parsers.ts` | 46 | porcelain v2 / log 格式 / unified diff / 泳道布局 |
 | `verify-staging.ts` | 43 | 行级暂存：选行 → 重建 patch → `git apply --cached` → **断言 index 里的精确内容** |
-| `verify-remote.ts` | 25 | 本地 bare 当 origin：push -u / `pull --ff-only` 拒绝分叉 / lease 过期拒绝 / rebase 后历史线性 |
+| `verify-remote.ts` | 30 | 本地 bare 当 origin：push -u / `pull --ff-only` 拒绝分叉 / lease 过期拒绝 / rebase 后历史线性 |
 | `verify-conflict.ts` | 40 | 真实冲突逐块决策 → 合成内容；diff3 基线段、空侧、无尾换行、`=======` 误判 |
+| `verify-compare.ts` | 64 | 分支/提交/单文件对比的文件列表与统计、说明搜索、文件搜索（含特殊字符与「只在未合并分支上」的回归断言） |
 | `verify-word.ts` | 23 | 行内差异：变量名/中文/纯缩进/超长行/配对规则 |
-| `verify-compare.ts` | 25 | 分支/提交对比的文件列表与统计、说明搜索、文件搜索（含"只在未合并分支上"的回归断言） |
+| `verify-history.ts` | 35 | Blame 解析与时间戳、Squash 区间与父提交、diff 行高换算 |
+| `verify-switch.ts` | 50 | 切分支策略：只有新增文件直接切、冲突才问暂存、放回失败时保留 stash 并刷新 |
 
 这套验证抓到过会**写坏用户 index** 的真 bug：
 
@@ -190,7 +195,8 @@ npm run verify     # 154/154
 - 仅支持 Windows（依赖 WebView2）
 - 依赖系统 git（不内置二进制）
 - 提交历史按 400 条/页加载（滚动自动续），上万条的大仓库建议配合搜索缩小范围
-- 未实现 interactive rebase、cherry-pick、revert
+- 未实现交互式 rebase（`rebase -i`）；「改写提交信息」仅限 HEAD（中间提交需 rebase）；Squash 区间不能跨到根提交
+- 不支持 bare 仓库；子模块、worktree、Git LFS 未接
 - HTTPS 首次认证：没有缓存凭据时，要等凭据管理器（GCM）试一次（约数秒）才会弹出输入框；
   之后勾了「记住」就由系统凭据管理器接管，不再重复输入
 - 泳道极多（几百个并发分支）时会压缩成细线，可切「本地分支 + HEAD」范围缓解

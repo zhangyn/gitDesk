@@ -1,0 +1,480 @@
+/* ============================== 左侧面板 ==============================
+ * 仓库列表、变更文件行、引用（分支/标签/Stash/备份/Reflog）与状态格。
+ * 两个窗口的左栏共用（历史窗口额外带勾选框 .ref-check）。
+ */
+.side-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-soft);
+  border-right: 1px solid var(--border);
+}
+
+.tab-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--accent);
+  font-size: calc(var(--fs-base) * 0.7857);
+  font-family: var(--mono);
+  line-height: 14px;
+  text-align: center;
+}
+
+.tab-count.dim {
+  color: var(--muted);
+}
+
+/* 变更列表 */
+.changes {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.changes-filter {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  flex: 0 0 auto;
+}
+
+.changes-filter input {
+  width: 100%;
+  padding: 3px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: calc(var(--fs-base) * 0.9286);
+  outline: none;
+}
+
+.chg-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  /* 工作区文件行更紧凑（原 --row-h 32px 偏松）；字号放大时由内容自然撑开 */
+  min-height: 22px;
+  font-size: var(--fs-base);
+}
+
+.chg-row.is-active {
+  background: var(--sel);
+  /* 左侧强调条：只看底色在深色下还是容易糊，加一条 2px 的竖线最直观 */
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.chg-row.is-active .chg-base {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.chg-row.is-active .chg-dir {
+  color: var(--fg-dim);
+}
+
+/* 已选中的行不要再被 hover 底色盖一层 */
+.chg-row.is-active:hover .chg-main {
+  background: transparent;
+}
+
+.chg-row.is-conflict .chg-base {
+  color: var(--err-fg);
+}
+
+.chg-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 6px 2px 8px;
+  text-align: left;
+}
+
+.chg-row:hover .chg-main {
+  background: var(--hover-1);
+}
+
+.chg-chips {
+  display: inline-flex;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.chip {
+  width: 17px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  font-family: var(--mono);
+  font-size: calc(var(--fs-base) * 0.8571);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.chip-empty {
+  width: 15px;
+  color: var(--dim-3);
+}
+
+.chip-mod {
+  background: rgba(210, 153, 34, 0.18);
+  color: var(--warn);
+}
+
+.chip-add {
+  background: rgba(126, 231, 135, 0.16);
+  color: var(--accent-2);
+}
+
+.chip-del {
+  background: rgba(248, 81, 73, 0.16);
+  color: var(--danger);
+}
+
+.chip-rename {
+  background: rgba(210, 168, 255, 0.16);
+  color: var(--violet);
+}
+
+.chip-conflict {
+  background: rgba(248, 81, 73, 0.24);
+  color: var(--err-fg);
+}
+
+.chip-untracked {
+  background: rgba(139, 148, 158, 0.16);
+  color: var(--muted);
+}
+
+.chg-path {
+  display: flex;
+  min-width: 0;
+  font-size: calc(var(--fs-base) * 0.9643);
+  color: var(--fg-dim);
+  overflow: hidden;
+}
+
+.chg-dir {
+  color: var(--dim-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 0 1 auto;
+}
+
+.chg-base {
+  color: var(--fg);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.chg-hint {
+  flex: 0 0 auto;
+  padding-right: 8px;
+  color: var(--danger);
+  font-size: calc(var(--fs-base) * 0.8214);
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-right: 5px;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.chg-row:hover .row-actions,
+.ref-row:hover .row-actions {
+  opacity: 1;
+}
+
+.section {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.section-bar {
+  display: flex;
+  align-items: center;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 8px;
+  color: var(--fg-dim);
+  font-size: calc(var(--fs-base) * 0.9643);
+  font-weight: 600;
+}
+
+.section-head:hover {
+  background: var(--hover-1);
+}
+
+.section-action {
+  padding-right: 6px;
+}
+
+.chev {
+  display: inline-block;
+  width: 9px;
+  color: var(--muted);
+  font-size: calc(var(--fs-base) * 0.7143);
+  transition: transform 0.12s;
+}
+
+.chev.open {
+  transform: rotate(90deg);
+}
+
+.count {
+  min-width: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--muted);
+  font-size: calc(var(--fs-base) * 0.7857);
+  font-family: var(--mono);
+  text-align: center;
+}
+
+.ref-row {
+  display: flex;
+  align-items: center;
+  /* 行距跟随「外观设置」；用 min-height 保证极端小值时不切字 */
+  min-height: var(--row-h-sm);
+  font-size: var(--fs-base);
+  color: var(--fg-dim);
+}
+
+.ref-row.is-current {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ref-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 6px 4px 20px;
+  text-align: left;
+}
+
+.ref-main:hover {
+  background: var(--hover-1);
+}
+
+.ref-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ref-cur {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--accent-2);
+  color: var(--bg);
+  font-size: calc(var(--fs-base) * 0.75);
+  font-family: var(--mono);
+}
+
+.stash-ref {
+  margin-left: auto;
+  color: var(--dim-2);
+  font-size: calc(var(--fs-base) * 0.7857);
+  padding-left: 6px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.dot-branch {
+  background: var(--accent-2);
+}
+
+.dot-remote {
+  background: var(--accent);
+}
+
+.dot-tag {
+  background: var(--warn);
+}
+
+.dot-stash {
+  background: var(--violet);
+}
+
+.dot-backup {
+  background: #6e7681;
+}
+
+/* 左栏：仓库列表 */
+.repo-panel {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  max-height: 38%;
+  min-height: 0;
+}
+
+.repo-list {
+  overflow-y: auto;
+  min-height: 0;
+  padding-bottom: 4px;
+}
+
+.repo-item {
+  display: flex;
+  align-items: center;
+}
+
+.repo-item.is-current {
+  background: var(--sel);
+}
+
+.repo-item-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 6px 4px 11px;
+  text-align: left;
+  color: var(--fg-dim);
+  font-size: var(--fs-base);
+}
+
+.repo-item-main:hover:not(:disabled) {
+  background: var(--hover-1);
+}
+
+.repo-item.is-current .repo-item-main {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.repo-item-icon {
+  flex: 0 0 auto;
+  opacity: 0.55;
+}
+
+.repo-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* 仓库名优先显示，不够时先截分支 */
+  flex: 0 0 auto;
+  max-width: 58%;
+}
+
+.repo-close {
+  margin: 4px 11px 0;
+  color: var(--muted);
+  font-size: calc(var(--fs-base) * 0.8571);
+  text-align: left;
+}
+
+.repo-close:hover {
+  color: var(--fg-dim);
+  text-decoration: underline;
+}
+
+/* 分支相对上游的领先/落后标记（>1 = 本地多 1 个提交，<2 = 本地少 2 个） */
+.tr {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 5px;
+  font-family: var(--mono);
+  font-size: calc(var(--fs-base) * 0.8214);
+  flex: 0 0 auto;
+}
+
+.tr-ahead {
+  color: var(--accent-2);
+}
+
+.tr-behind {
+  color: var(--warn);
+}
+
+.tr-gone {
+  color: var(--danger);
+  font-family: var(--sans);
+  font-size: calc(var(--fs-base) * 0.7857);
+}
+
+/* 远程分支行：可双击检出 */
+.remote-row {
+  cursor: pointer;
+}
+
+.remote-row:hover {
+  background: var(--hover-1);
+}
+
+/* 左栏 refs 过滤框（复用 changes-filter 的输入样式，只补外边距） */
+.refs-filter {
+  margin: 0 8px 6px;
+}
+
+/* 仓库列表的 name (branch) 显示 */
+.repo-item-branch {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(var(--fs-base) * 0.8214);
+  color: var(--muted);
+}
+
+/* 分支行前的勾选框：勾选 = 参与 SmartGit 式提交图 */
+.ref-check {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  margin: 0 2px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.ref-row.is-current .ref-check {
+  opacity: 0.55;
+}
+
+/* 收藏的仓库行 */
+.repo-item.is-fav .repo-item-name {
+  color: var(--accent);
+}
+
+/* 左栏里可以点的名字（标签：点了去提交历史里看） */
+.ref-name.ref-link {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.ref-name.ref-link:hover {
+  color: var(--accent);
+}

@@ -257,7 +257,7 @@ gitdesk/
 | M0 | 骨架：tauri 初始化 + Vite/React + IPC 通道（spawn_git 跑通）+ 打包出 3MB 安装包 + 命令日志面板 + 主题 | 4-6 天 ✅ **实测安装包 1.19 MiB** |
 | M1 | 只读：打开仓库、提交图（Canvas + lane）、diff、状态列表、引用树 | 2.5 周 ✅ **已完成** |
 | M2 | 写：hunk 级 stage、提交/amend、分支操作、stash、tag | 2 周 ✅ **已完成** |
-| M3 | 远程 + 冲突三层编辑器 + rebase | 3 周 ⏳ **fetch/pull/push + 冲突逐块解决已完成；剩 rebase / cherry-pick / 凭据引导** |
+| M3 | 远程 + 冲突三层编辑器 + rebase | 3 周 ✅ **已完成（fetch/pull/push、rebase、cherry-pick/revert、凭据引导、二分、Blame）** |
 | M4 | 打磨：命令面板、快捷键、搜索、i18n、自动更新、安装包 | 2 周 |
 | **合计** | 单人全职约 **12-14 周** 到可日常自用（含 Tauri 迁移的 +25%） | — |
 

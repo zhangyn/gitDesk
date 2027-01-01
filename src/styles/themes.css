@@ -1,0 +1,134 @@
+/* ==================== 浅色主题 ==================== */
+:root[data-theme='light'] {
+  --bg: #ffffff;
+  --bg-soft: #f7f8fa;
+  --bg-panel: #f1f3f6;
+  --bg-raised: #e9edf2;
+  --border: #d6dbe3;
+  --border-soft: #e6eaf0;
+  --fg: #1c2128;
+  --fg-dim: #444c56;
+  --muted: #6b7480;
+  --accent: #0969da;
+  --accent-2: #1a7f37;
+  --warn: #9a6700;
+  --danger: #cf222e;
+  --add-bg: rgba(46, 160, 67, 0.12);
+  --del-bg: rgba(207, 34, 46, 0.1);
+
+  --hover-1: rgba(16, 22, 30, 0.045);
+  --hover-2: rgba(16, 22, 30, 0.085);
+  --sel: rgba(9, 105, 218, 0.13);
+  --sel-strong: rgba(9, 105, 218, 0.17);
+  --border-strong: #b6c0cc;
+  --btn-hover: #e2e7ee;
+  --dim-1: #8a93a0;
+  --dim-2: #7a828e;
+  --dim-3: #a0a8b3;
+  --scroll: #c9d1d9;
+  --scroll-hover: #aab4c0;
+  --overlay: rgba(31, 35, 40, 0.42);
+  --primary: #1f6feb;
+  --primary-hover: #1158c7;
+  --hunk-fg: #0550ae;
+  --violet: #8250df;
+  --ok: #1a7f37;
+  --err-bg: #ffebe9;
+  --err-border: #ffcecb;
+  --err-fg: #a40e26;
+  --node-ring: #ffffff;
+  --fg-strong: #0d1117;
+
+  color-scheme: light;
+}
+
+/* 浅色下这些半透明底色要更实一点 */
+:root[data-theme='light'] .badge-branch {
+  background: rgba(26, 127, 55, 0.1);
+  border-color: rgba(26, 127, 55, 0.25);
+}
+
+:root[data-theme='light'] .badge-head {
+  background: rgba(9, 105, 218, 0.1);
+  border-color: rgba(9, 105, 218, 0.28);
+}
+
+:root[data-theme='light'] .badge-remote {
+  background: rgba(130, 80, 223, 0.1);
+  border-color: rgba(130, 80, 223, 0.24);
+}
+
+:root[data-theme='light'] .badge-tag {
+  background: rgba(154, 103, 0, 0.1);
+  border-color: rgba(154, 103, 0, 0.26);
+}
+
+:root[data-theme='light'] .chip-mod {
+  background: rgba(154, 103, 0, 0.12);
+}
+
+:root[data-theme='light'] .chip-add {
+  background: rgba(26, 127, 55, 0.12);
+}
+
+:root[data-theme='light'] .chip-del,
+:root[data-theme='light'] .chip-conflict {
+  background: rgba(207, 34, 46, 0.12);
+}
+
+:root[data-theme='light'] .chip-rename {
+  background: rgba(130, 80, 223, 0.12);
+}
+
+:root[data-theme='light'] .chip-untracked {
+  background: rgba(107, 116, 128, 0.12);
+}
+
+:root[data-theme='light'] .hunk-head {
+  background: rgba(9, 105, 218, 0.07);
+}
+
+:root[data-theme='light'] .hunk-head.is-sel {
+  background: rgba(26, 127, 55, 0.14);
+}
+
+:root[data-theme='light'] .hunk-head.is-partial {
+  background: rgba(154, 103, 0, 0.13);
+}
+
+:root[data-theme='light'] .cside.ours .cside-head {
+  background: rgba(26, 127, 55, 0.08);
+}
+
+:root[data-theme='light'] .cside.theirs .cside-head {
+  background: rgba(130, 80, 223, 0.08);
+}
+
+:root[data-theme='light'] .dsp-cell.empty {
+  background: rgba(16, 22, 30, 0.05);
+}
+
+:root[data-theme='light'] .dsp-cell.add.is-sel {
+  background: rgba(46, 160, 67, 0.22);
+}
+
+:root[data-theme='light'] .dsp-cell.del.is-sel {
+  background: rgba(207, 34, 46, 0.18);
+}
+
+:root[data-theme='light'] .diff-modal {
+  box-shadow: 0 24px 60px rgba(31, 35, 40, 0.28);
+}
+
+:root[data-theme='light'] .commit-row.is-selected {
+  color: var(--fg);
+}
+
+:root[data-theme='light'] .wd {
+  background: rgba(46, 160, 67, 0.26);
+}
+
+:root[data-theme='light'] .dl.del .wd,
+:root[data-theme='light'] .dsp-cell.del .wd {
+  background: rgba(207, 34, 46, 0.2);
+}

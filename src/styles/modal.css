@@ -1,0 +1,444 @@
+/* ============================== 弹窗 ==============================
+ * 模态遮罩与通用弹窗、全屏 diff 弹窗、对比 / 凭据 / 提交 / 设置 / 克隆 / 选分支弹窗。
+ */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.modal {
+  width: min(480px, calc(100vw - 48px));
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+.modal-title {
+  font-size: calc(var(--fs-base) * 1.0714);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.modal-body {
+  color: var(--fg-dim);
+  font-size: calc(var(--fs-base) * 0.9643);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.modal-label {
+  margin: 10px 0 5px;
+  color: var(--muted);
+  font-size: calc(var(--fs-base) * 0.8929);
+}
+
+.modal-input {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: calc(var(--fs-base) * 0.9643);
+  outline: none;
+}
+
+.modal-input:focus {
+  border-color: #2f6feb;
+  box-shadow: 0 0 0 2px rgba(31, 111, 235, 0.22);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* 放大弹窗：占据几乎整屏 */
+.diff-mask {
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 18px;
+}
+
+.diff-modal {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.diff-modal-head {
+  height: 32px;
+  border-radius: 0;
+}
+
+.diff-modal-head .path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+  font-weight: 400;
+}
+
+.diff-modal-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg-panel);
+  font-size: calc(var(--fs-base) * 0.8571);
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+
+.diff-modal .diff {
+  font-size: calc(var(--fs-base) * 0.9643);
+  line-height: var(--diff-lh);
+}
+
+/* 对比对话框 */
+.compare-modal {
+  width: min(560px, calc(100vw - 48px));
+}
+
+.cmp-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+}
+
+.cmp-label {
+  flex: 0 0 84px;
+  color: var(--muted);
+  font-size: calc(var(--fs-base) * 0.8929);
+}
+
+.cmp-row .modal-input {
+  flex: 1 1 auto;
+}
+
+.cmp-quick {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+/* 凭据弹窗 */
+.cred-modal {
+  width: min(560px, calc(100vw - 48px));
+}
+
+.cred-remember {
+  margin-top: 12px;
+}
+
+.cred-hint {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-soft);
+  color: var(--muted);
+  font-size: calc(var(--fs-base) * 0.8571);
+  line-height: 1.6;
+}
+
+.cred-hint .mono {
+  color: var(--fg-dim);
+}
+
+/* 提交弹窗：比普通确认框宽，放得下文件列表和提交信息 */
+.modal.commit-dialog {
+  width: min(640px, calc(100vw - 48px));
+}
+
+.cd-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.cd-head .modal-title {
+  margin-bottom: 0;
+}
+
+/* 暂存文件列表：这次提交带哪些东西，一眼看清 */
+.cd-files {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.cd-files-title {
+  padding: 5px 10px;
+  font-size: calc(var(--fs-base) * 0.8571);
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--bg-panel);
+}
+
+.cd-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  font-size: calc(var(--fs-base) * 0.8929);
+}
+
+.cd-file:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.cd-path {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cd-hint {
+  flex: 0 0 auto;
+  font-size: calc(var(--fs-base) * 0.7857);
+  color: var(--muted);
+}
+
+.cd-empty {
+  padding: 10px;
+  font-size: calc(var(--fs-base) * 0.8929);
+  color: var(--muted);
+}
+
+.cd-opts {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+/* 弹窗里的提交信息框：去掉底部面板的边距，铺满弹窗宽度
+   （旧底部面板靠 flex 拉伸，弹窗是普通块级容器，得显式给宽） */
+.commit-dialog .commit-msg {
+  margin: 10px 0 0;
+  min-height: 96px;
+  width: 100%;
+  display: block;
+  resize: vertical;
+}
+
+/* ---------------------------- 设置弹窗 / 外观设置面板 ----------------------------
+   分组卡片（.set-group）是本弹窗自己的结构；字号、行距滑杆沿用外观设置那套
+   （.set-label / .set-range / .set-value）。设置面板自己也要跟着 --fs-base 缩放，
+   否则字号拉大时这里还是小的。 */
+.modal.settings-dialog {
+  width: min(520px, calc(100vw - 48px));
+  /* 字号/行距拉大后内容会比窗口还高（遮罩层不滚动，默认字号下也有 727px）：
+     弹窗自己滚，标题和关闭按钮不会被顶出可视区 */
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.set-group {
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.set-title {
+  font-size: calc(var(--fs-base) * 0.8571);
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 10px;
+}
+
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.set-row.set-col {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.set-label {
+  flex: 0 0 4.65em;
+  color: var(--fg-dim);
+  font-size: calc(var(--fs-base) * 0.8929);
+}
+
+.set-range {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.set-value {
+  flex: 0 0 4.67em;
+  text-align: right;
+  font-family: var(--mono);
+  font-size: calc(var(--fs-base) * 0.8571);
+  color: var(--accent);
+}
+
+/* 环境信息是一整行文字：块级 + overflow 才能出省略号（flex 容器上不生效） */
+.set-env {
+  display: block;
+  font-size: calc(var(--fs-base) * 0.8929);
+  color: var(--fg-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.set-note {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: calc(var(--fs-base) * 0.7857);
+  line-height: 1.5;
+}
+
+.set-hint {
+  font-size: calc(var(--fs-base) * 0.8214);
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.clone-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.clone-row .modal-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 9px;
+}
+
+.clone-target {
+  margin-top: 6px;
+  color: var(--fg-dim);
+}
+
+.clone-progress {
+  margin-top: 10px;
+  white-space: pre-wrap;
+  max-height: calc(var(--fs-base) * 8.5714);
+  overflow-y: auto;
+  font-family: var(--mono);
+  font-size: calc(var(--fs-base) * 0.8571);
+}
+
+.clone-error {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  color: var(--danger);
+  font-size: calc(var(--fs-base) * 0.8929);
+  white-space: pre-wrap;
+  max-height: calc(var(--fs-base) * 10);
+  overflow-y: auto;
+  font-family: var(--mono);
+}
+
+/* 「选择…」按钮固定不换行：文字一行 + flex:0 0 auto */
+.clone-row .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 6px 12px;
+}
+
+/* 合并 / 变基：选分支的弹窗 */
+.branch-pick {
+  width: min(460px, calc(100vw - 48px));
+}
+
+.branch-pick .cd-head {
+  margin-bottom: 8px;
+}
+
+.branch-pick .pick-search {
+  margin-bottom: 6px;
+}
+
+.pick-list {
+  max-height: min(340px, 50vh);
+  overflow-y: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  padding: 3px;
+}
+
+.pick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 5px;
+  border: 0;
+  background: none;
+  color: var(--fg-dim);
+  text-align: left;
+  font: inherit;
+  font-size: var(--fs-base);
+  cursor: pointer;
+}
+
+.pick-row svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.pick-row.is-on {
+  background: var(--hover-2);
+  color: var(--fg);
+}
+
+.pick-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pick-option {
+  margin-top: 10px;
+  font-size: calc(var(--fs-base) * 0.9286);
+}

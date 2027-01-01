@@ -1,0 +1,364 @@
+/* ============================== 基础 / 外壳 ==============================
+ * 设计变量（深浅两套见 themes.css）、reset、应用外壳布局、面板标题条、状态条、分隔条。
+ */
+:root {
+  /* 外观设置（设置面板可调）：全站字号与列表行高都从这里派生 */
+  --fs-base: 14px;
+  --row-h: 32px;
+  --row-h-sm: 23px;
+  /* diff 行高：由 appearance.diffLineHeightOf 算出写进来（DiffView 的窗口化按同一值算占位） */
+  --diff-lh: 20px;
+  --bg: #0d1117;
+  --bg-soft: #12161d;
+  --bg-panel: #161b22;
+  --bg-raised: #1c2230;
+  --border: #262d3a;
+  --border-soft: #1e242f;
+  --fg: #e6edf3;
+  --fg-dim: #b1bac4;
+  --muted: #8b949e;
+  --accent: #58a6ff;
+  --accent-2: #7ee787;
+  --warn: #d29922;
+  --danger: #f85149;
+  --add-bg: rgba(126, 231, 135, 0.11);
+  --del-bg: rgba(248, 81, 73, 0.11);
+  /* 交互/辅助色（为浅色主题准备的语义变量） */
+  --hover-1: rgba(255, 255, 255, 0.04);
+  --hover-2: rgba(255, 255, 255, 0.08);
+  --sel: rgba(88, 166, 255, 0.2);
+  --sel-strong: rgba(88, 166, 255, 0.3);
+  --border-strong: #33415a;
+  --btn-hover: #232b3a;
+  --dim-1: #5b6674;
+  --dim-2: #4f5c6d;
+  --dim-3: #3f4a57;
+  --scroll: #2b3341;
+  --scroll-hover: #3b4657;
+  --overlay: rgba(1, 4, 9, 0.62);
+  --primary: #1f6feb;
+  --primary-hover: #2a7bef;
+  --hunk-fg: #79c0ff;
+  --violet: #d2a8ff;
+  --ok: #3fb950;
+  --err-bg: #2b1618;
+  --err-border: #5a2a2e;
+  --err-fg: #ffb3ae;
+  --node-ring: #0d1117;
+  --fg-strong: #ffffff;
+
+  --mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  --sans: 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: var(--fs-base);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: 252px minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 中间：变更 / 差异 / 提交历史 */
+.stack {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.pane-history {
+  container-type: inline-size;
+}
+
+.splitter {
+  background: var(--border);
+  cursor: row-resize;
+  position: relative;
+}
+
+.splitter:hover,
+.splitter:active {
+  background: var(--accent);
+}
+
+.splitter::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -2px;
+  bottom: -2px;
+}
+
+body.is-resizing {
+  cursor: row-resize;
+  user-select: none;
+}
+
+/* 统一的面板标题条 */
+.pane-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 11px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-panel);
+  color: var(--fg-dim);
+  font-size: calc(var(--fs-base) * 0.9643);
+  font-weight: 600;
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pane-head .spacer {
+  flex: 1 1 auto;
+}
+
+.pane-head .hint {
+  color: var(--dim-2);
+  font-weight: 400;
+  font-size: calc(var(--fs-base) * 0.8571);
+  white-space: nowrap;
+}
+
+.pane-head .meta-item {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: calc(var(--fs-base) * 0.8929);
+  white-space: nowrap;
+}
+
+.pane-head .meta-dot {
+  color: var(--dim-3);
+  font-weight: 400;
+}
+
+.pane-head .commit-subject {
+  font-size: calc(var(--fs-base) * 0.9643);
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.pane-head .sha {
+  color: var(--accent);
+  font-size: calc(var(--fs-base) * 0.8571);
+  flex: 0 0 auto;
+}
+
+/* 左栏：可滚动区 */
+.side-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.refs-inner {
+  padding-bottom: 10px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-hover);
+  background-clip: content-box;
+}
+
+/* 状态条 */
+.statusbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 11px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: calc(var(--fs-base) * 0.8929);
+  flex: 0 0 auto;
+}
+
+.sb-state {
+  color: var(--fg-dim);
+}
+
+.sb-state.is-busy {
+  color: var(--accent);
+}
+
+.sb-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--border);
+}
+
+.sb-item {
+  white-space: nowrap;
+  font-size: calc(var(--fs-base) * 0.8214);
+  color: var(--fg-dim);
+}
+
+.sb-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 42%;
+  direction: rtl;
+  text-align: left;
+  font-family: var(--mono);
+  color: var(--fg-dim);
+}
+
+.sb-item.dim {
+  color: var(--dim-1);
+  direction: ltr;
+  max-width: none;
+  font-family: var(--sans);
+}
+
+.sb-item.danger {
+  color: var(--danger);
+  direction: ltr;
+  max-width: none;
+  font-family: var(--sans);
+}
+
+.vsplitter {
+  background: var(--border);
+  cursor: col-resize;
+  position: relative;
+}
+
+.vsplitter:hover,
+.vsplitter:active {
+  background: var(--accent);
+}
+
+.vsplitter::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -2px;
+  right: -2px;
+}
+
+body.is-resizing-x {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* 下部一行：左「变更」右「差异」，中间水平分隔条 */
+.bottom-split {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 水平分隔条：列方向的调整 */
+.splitter.hsplit {
+  cursor: col-resize;
+}
+
+/* 提交头/文件头的操作按钮很多，面板变窄时必须允许折行，
+   否则右侧的按钮（重置/HunkNav/视图切换）会被 overflow:hidden 裁掉看不见。
+   spacer 把信息区和按钮区分开：折行后第一行是提交信息，第二行起是操作按钮。 */
+.pane-head.commit-head,
+.pane-head.file-head {
+  height: auto;
+  min-height: 34px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  row-gap: 3px;
+}
+
+.pane-head.commit-head .spacer,
+.pane-head.file-head .spacer {
+  /* 折行场景下 spacer 要能被挤掉，别霸占一整行 */
+  flex: 0 0 12px;
+}
+
+@media (min-width: 1280px) {
+  .pane-head.commit-head .spacer,
+  .pane-head.file-head .spacer {
+    flex: 1 1 12px;
+  }
+}

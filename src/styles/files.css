@@ -1,0 +1,273 @@
+/* ============================== 文件列表与详情 ==============================
+ * 上方文件区（页签 + 文件列表 + 排序）、右侧详情头（两侧语义 / 视图切换），
+ * 以及提交/对比/Stash 页签的配色。
+ */
+.detail {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-soft);
+}
+
+.file-head {
+  gap: 8px;
+}
+
+.file-head .path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: calc(var(--fs-base) * 0.8929);
+  font-weight: 400;
+}
+
+.seg {
+  display: inline-flex;
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: calc(var(--fs-base) * 0.8929);
+  color: var(--muted);
+  background: var(--bg-raised);
+}
+
+.seg-btn:disabled {
+  opacity: 0.4;
+}
+
+.seg-btn.is-on {
+  background: var(--sel-strong);
+  color: var(--accent);
+}
+
+.seg-count {
+  font-family: var(--mono);
+  font-size: calc(var(--fs-base) * 0.7143);
+}
+
+/* 上方文件区：页签 + 文件列表 */
+.files-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.files-head {
+  height: 34px;
+  padding: 0 8px;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.file-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.file-tabs::-webkit-scrollbar {
+  height: 0;
+}
+
+.file-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border-radius: 5px 5px 0 0;
+  border: 1px solid transparent;
+  border-bottom: none;
+  color: var(--muted);
+  font-size: calc(var(--fs-base) * 0.8929);
+  font-weight: 600;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  position: relative;
+  top: 1px;
+}
+
+.file-tab:hover {
+  color: var(--fg-dim);
+  background: var(--hover-1);
+}
+
+.file-tab.is-on {
+  color: var(--fg);
+  background: var(--bg);
+  border-color: var(--border);
+  border-bottom: 1px solid var(--bg);
+}
+
+.file-tab.commit-tab {
+  padding-right: 4px;
+  color: var(--accent);
+}
+
+.file-tab.commit-tab.is-on {
+  color: var(--accent);
+}
+
+.file-tab-label {
+  font: inherit;
+  color: inherit;
+}
+
+.file-tab-x {
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  font-size: calc(var(--fs-base) * 0.7143);
+  color: var(--muted);
+}
+
+.file-tab-x:hover {
+  background: var(--hover-2);
+  color: var(--fg);
+}
+
+.files-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 3px 0 8px;
+}
+
+/* stash 页签 */
+.file-tab.stash-tab {
+  color: var(--violet);
+}
+
+.stash-tab.is-on {
+  color: var(--violet);
+}
+
+/* 对比页签配色 */
+.file-tab.compare-tab {
+  color: var(--accent);
+}
+
+.compare-tab.is-on {
+  color: var(--accent);
+}
+
+/* 多选：勾选的行给底色，正在预览的那行额外有左侧强调条 */
+.chg-row.is-checked {
+  background: var(--sel);
+}
+
+.picked-count {
+  color: var(--accent);
+  font-size: calc(var(--fs-base) * 0.8214);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 工作区文件排序：名称 / 状态 */
+.sort-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(var(--fs-base) * 0.8214);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sort-btn:hover {
+  background: var(--hover-1);
+  color: var(--fg-dim);
+}
+
+.sort-btn.is-on {
+  border-color: var(--border);
+  background: var(--bg-raised);
+  color: var(--fg);
+}
+
+.sort-arrow {
+  color: var(--accent);
+  font-size: calc(var(--fs-base) * 0.7857);
+}
+
+/* files-head（工作区列表头）内容有限，不折行——
+   折行会让「已选 N 个 / 图例 / 全部暂存 / 全部取消」掉到第二行。
+   窄时让图例先消失，其余用省略号收缩。 */
+.pane-head.files-head {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.chips-legend {
+  color: var(--dim-2);
+  font-size: calc(var(--fs-base) * 0.8214);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.files-head .chips-legend {
+  display: none;
+}
+
+@container (min-width: 560px) {
+  .files-head .chips-legend {
+    display: inline;
+  }
+}
+
+/* 文件页签行在窄时收缩（tabs 自身有横向滚动兜底） */
+.files-head .file-tabs {
+  flex: 0 1 auto;
+}
+
+.files-head .link {
+  flex: 0 0 auto;
+}
+
+/* 文件列表：勾选了文件时出现的一行批量操作 */
+.picked-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-panel);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.picked-bar .picked-count {
+  margin-right: 2px;
+}

@@ -2,7 +2,7 @@
  * 外观设置：字号 + 行距。
  *
  * 设计原则：
- * - 全站字号都由 `--fs-base` 派生（styles.css 里 font-size 写成 calc(var(--fs-base) * k)），
+ * - 全站字号都由 `--fs-base` 派生（styles/*.css 里 font-size 写成 calc(var(--fs-base) * k)），
  *   所以改一个变量就等于整体缩放，不用逐条改样式。
  * - 列表行高由 `--row-h` 决定 = 字号 + 行间距。提交图是用 Canvas 画的，
  *   它的 ROW_HEIGHT 必须在 JS 里拿到同一个值（rowHeightOf），否则节点会和文字错位。

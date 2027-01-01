@@ -1,0 +1,69 @@
+/* ============================== Blame 视图 ==============================
+ * 行高跟 diff 行走（--diff-lh）；固定宽度用 em / calc，字号缩放时各列不被挤坏。
+ */
+.blame {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+  font-size: calc(var(--fs-base) * 0.9643);
+  line-height: var(--diff-lh);
+}
+
+.blame-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  height: var(--diff-lh);
+  cursor: default;
+  white-space: nowrap;
+}
+
+.blame-row:hover {
+  background: var(--hover-1);
+}
+
+.blame-no {
+  flex: 0 0 4em;
+  text-align: right;
+  color: var(--dim-1);
+  font-size: calc(var(--fs-base) * 0.8214);
+  user-select: none;
+}
+
+/* 元信息组：短SHA 作者 日期，颜色 = 所属提交的 blame 色 */
+.blame-meta {
+  flex: 0 0 calc(var(--fs-base) * 14.2857);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  border-left: 2px solid currentColor;
+  padding-left: 6px;
+}
+
+.blame-meta-empty {
+  color: var(--dim-3) !important;
+  border-left-color: var(--border) !important;
+  opacity: 0.5;
+}
+
+.blame-author {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 10em;
+  font-size: calc(var(--fs-base) * 0.8571);
+}
+
+.blame-date {
+  color: var(--dim-2);
+  font-size: calc(var(--fs-base) * 0.8214);
+  flex: 0 0 auto;
+}
+
+.blame-txt {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: clip;
+  font-size: calc(var(--fs-base) * 0.9286);
+}

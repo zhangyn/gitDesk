@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '../store';
 import { SidePanel } from '../features/SidePanel';
-import { CenterStack } from '../features/CenterStack';
+import { HistoryCenter } from '../features/HistoryCenter';
 import { HistoryToolbar } from '../features/HistoryToolbar';
 import { CommitDialog } from '../features/CommitDialog';
 import { CommandLog } from '../features/CommandLog';
@@ -122,7 +122,7 @@ export function HistoryApp() {
                 onDoubleClick={reset}
                 title="拖动调整左栏宽度 · 双击恢复默认"
               />
-              <CenterStack />
+              <HistoryCenter />
             </main>
 
             {bottomPanel === 'commit' && <CommitDialog />}

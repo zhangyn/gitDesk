@@ -1,0 +1,179 @@
+/* ============================== 工具栏 ==============================
+ * 两个窗口共用的顶部工具栏（主窗口工作区 / 历史窗口）。
+ * 窄窗口下按容器查询逐级隐藏次要信息：远程名 → 分支胶囊 → 按钮文字。
+ */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 48px;
+  padding: 0 10px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
+  container-type: inline-size;
+  overflow: hidden;
+}
+
+.tb-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 3px;
+  flex: 0 0 auto;
+}
+
+.tb-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  color: var(--fg-dim);
+  font-size: calc(var(--fs-base) * 0.9643);
+  white-space: nowrap;
+  transition:
+    background 0.1s,
+    color 0.1s,
+    border-color 0.1s;
+}
+
+.tb-btn:hover:not(:disabled) {
+  background: var(--bg-raised);
+  color: var(--fg);
+}
+
+.tb-btn:disabled {
+  opacity: 0.38;
+}
+
+.tb-btn.is-on {
+  background: var(--bg-raised);
+  color: var(--accent);
+}
+
+.tb-btn svg {
+  flex: 0 0 auto;
+  opacity: 0.85;
+}
+
+.repo-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font-weight: 600;
+  max-width: 230px;
+}
+
+.repo-switch:hover {
+  border-color: var(--border-strong);
+}
+
+.repo-switch svg {
+  opacity: 0.85;
+}
+
+.repo-name-sm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 下拉箭头（工具栏里图标按钮的 ▾） */
+.tb-caret {
+  opacity: 0.55;
+}
+
+.branch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  font-size: calc(var(--fs-base) * 0.8929);
+  color: var(--accent);
+  flex: 0 1 auto;
+  min-width: 80px;
+  max-width: 112px;
+  overflow: hidden;
+}
+
+/* 单独一层，省略号才会出现在名字末尾，而不是硬裁 */
+.branch-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.branch-pill.detached {
+  color: var(--warn);
+}
+
+.ab-ahead {
+  color: var(--accent-2);
+  font-family: var(--mono);
+  font-size: calc(var(--fs-base) * 0.8214);
+}
+
+.ab-behind {
+  color: var(--warn);
+  font-family: var(--mono);
+  font-size: calc(var(--fs-base) * 0.8214);
+}
+
+.remote-name {
+  flex: 0 0 auto;
+  color: var(--fg-dim);
+  font-size: calc(var(--fs-base) * 0.8929);
+  font-family: var(--mono);
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini-select {
+  appearance: none;
+  padding: 4px 20px 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-raised)
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'><path d='M2 4l3 3 3-3' fill='none' stroke='%238b949e' stroke-width='1.4'/></svg>")
+    no-repeat right 5px center;
+  color: var(--fg-dim);
+  font-family: var(--sans);
+  font-size: calc(var(--fs-base) * 0.9286);
+  outline: none;
+  cursor: pointer;
+}
+
+/* 工具栏在窄窗口下优雅降级：先隐藏远程名，再隐藏分支胶囊，最后只留图标 */
+@container (max-width: 1240px) {
+  .toolbar .remote-name {
+    display: none;
+  }
+}
+
+@container (max-width: 1140px) {
+  .branch-pill {
+    display: none;
+  }
+}
+
+@container (max-width: 1000px) {
+  .toolbar .tb-btn > span {
+    display: none;
+  }
+}

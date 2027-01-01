@@ -1,0 +1,176 @@
+/* ============================== 冲突解决 ============================== */
+.conflict {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.conflict-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-panel);
+  flex: 0 0 auto;
+}
+
+.conflict-title {
+  font-weight: 600;
+  color: var(--warn);
+  font-size: calc(var(--fs-base) * 0.9286);
+}
+
+.conflict-head .path {
+  color: var(--fg-dim);
+  font-size: calc(var(--fs-base) * 0.8929);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conflict-warn {
+  padding: 6px 10px;
+  background: rgba(210, 153, 34, 0.12);
+  border-bottom: 1px solid rgba(210, 153, 34, 0.25);
+  color: var(--warn);
+  font-size: calc(var(--fs-base) * 0.8929);
+  line-height: 1.5;
+}
+
+.conflict-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+}
+
+.conflict-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cblock {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-panel);
+}
+
+.cblock.is-decided {
+  border-color: rgba(126, 231, 135, 0.35);
+}
+
+.cblock-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 9px;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: calc(var(--fs-base) * 0.8929);
+  color: var(--fg-dim);
+}
+
+.cblock-no {
+  font-family: var(--mono);
+  color: var(--accent);
+}
+
+.cblock-state {
+  font-size: calc(var(--fs-base) * 0.8571);
+}
+
+.cblock-state.ok {
+  color: var(--accent-2);
+}
+
+.cblock-state.todo {
+  color: var(--warn);
+}
+
+.cblock-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: var(--border-soft);
+}
+
+.cside {
+  background: var(--bg);
+  min-width: 0;
+}
+
+.cside-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  font-size: calc(var(--fs-base) * 0.8214);
+  font-family: var(--mono);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.cside.ours .cside-head {
+  color: var(--accent-2);
+  background: rgba(126, 231, 135, 0.07);
+}
+
+.cside.theirs .cside-head {
+  color: var(--violet);
+  background: rgba(210, 168, 255, 0.07);
+}
+
+.cside-count {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.cside-body {
+  margin: 0;
+  padding: 6px 8px;
+  font-family: var(--mono);
+  font-size: calc(var(--fs-base) * 0.8929);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 180px;
+  overflow: auto;
+  color: var(--fg-dim);
+}
+
+.cside-empty {
+  color: var(--dim-2);
+  font-style: italic;
+}
+
+.cdecide {
+  display: flex;
+  gap: 5px;
+  padding: 6px 9px;
+  border-top: 1px solid var(--border-soft);
+  flex-wrap: wrap;
+}
+
+.conflict-foot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-panel);
+  flex: 0 0 auto;
+}
+
+.conflict-foot .hint {
+  color: var(--muted);
+  font-size: calc(var(--fs-base) * 0.8571);
+}
