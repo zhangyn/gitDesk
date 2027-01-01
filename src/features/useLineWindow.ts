@@ -22,7 +22,10 @@ export function useLineWindow(
 } {
   const totalLines = heights.length;
   const ref = useRef<HTMLDivElement | null>(null);
-  const [win, setWin] = useState({ start: 0, end: enabled ? Math.min(totalLines, 200) : totalLines });
+  const [win, setWin] = useState({
+    start: 0,
+    end: enabled ? Math.min(totalLines, 200) : totalLines,
+  });
 
   // offsets[i] = 第 i 行顶部到节点顶部的像素距离；offsets[totalLines] = 总高度
   const offsets = useMemo(() => {
