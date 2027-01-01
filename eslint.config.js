@@ -33,8 +33,14 @@ export default tseslint.config(
     },
   },
   {
-    // 验证脚本跑在 Node 里，允许 console
-    files: ['scripts/**/*.ts'],
-    rules: { 'no-console': 'off' },
+    // 验证脚本和端到端测试跑在 Node 里，允许 console
+    files: ['scripts/**/*.ts', 'e2e/**/*.ts', 'playwright.config.ts'],
+    rules: {
+      'no-console': 'off',
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true },
+      ],
+    },
   },
 );

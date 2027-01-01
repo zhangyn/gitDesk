@@ -7,16 +7,17 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
     "preview": "vite preview",
     "icons": "node scripts/gen-icons.mjs",
     "verify": "esbuild scripts/verify-parsers.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-parsers.mjs --log-level=warning && esbuild scripts/verify-staging.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-staging.mjs --log-level=warning && esbuild scripts/verify-remote.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-remote.mjs --log-level=warning && node .tmp/verify-parsers.mjs && node .tmp/verify-staging.mjs && esbuild scripts/verify-conflict.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-conflict.mjs --log-level=warning && node .tmp/verify-remote.mjs && esbuild scripts/verify-compare.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-compare.mjs --log-level=warning && node .tmp/verify-conflict.mjs && node .tmp/verify-compare.mjs && esbuild scripts/verify-word.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-word.mjs --log-level=warning && node .tmp/verify-word.mjs && esbuild scripts/verify-history.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-history.mjs --log-level=warning && node .tmp/verify-history.mjs && esbuild scripts/verify-switch.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-switch.mjs --log-level=warning && node .tmp/verify-switch.mjs",
     "tauri": "tauri",
     "app:dev": "tauri dev",
     "app:build": "tauri build",
-    "lint": "eslint src scripts --max-warnings 999",
-    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.ts\" \"*.{json,js}\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.ts\" \"*.{json,js}\""
+    "lint": "eslint src scripts e2e playwright.config.ts --max-warnings 999",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.ts\" \"e2e/**/*.ts\" \"*.{json,js,ts}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.ts\" \"e2e/**/*.ts\" \"*.{json,js,ts}\"",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",
@@ -27,7 +28,9 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.1",
     "@tauri-apps/cli": "^2.1.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
